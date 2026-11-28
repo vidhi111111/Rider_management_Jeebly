@@ -8,6 +8,16 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { RiderService } from '../../core/services/rider.service';
 import { LanguageService } from '../../core/services/language.service';
+import {
+  COUNTRY_OPTIONS,
+  CountryOption,
+  personNameValidator,
+  countryMobileGroupValidator,
+  blockNonDigitKeydown,
+  sanitizeDigitsInput,
+  vehicleNumberValidator,
+  sanitizeVehicleNumberInput
+} from '../../core/utils/validation.utils';
 
 @Component({
   selector: 'app-rider-form',
@@ -24,18 +34,23 @@ export class RiderFormComponent implements OnInit {
   showCreateConfirmation = false;
   errorMessage = '';
   successMessage = '';
+  readonly countries: CountryOption[] = COUNTRY_OPTIONS;
 
   riderForm = this.fb.group({
-    name: ['', [Validators.required, Validators.minLength(2)]],
+    name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(128), personNameValidator()]],
+    country_code: ['+91', Validators.required],
     mobile: ['', [
       Validators.required,
-      Validators.pattern(/^[0-9]{10,15}$/)
+      Validators.pattern(/^[0-9]{1,10}$/)
     ]],
-    email: ['', [Validators.required, Validators.email]],
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
     vehicle: ['Bike', Validators.required],
+    vehicle_number: ['', [Validators.required, Validators.maxLength(10), vehicleNumberValidator()]],
     status: ['Active', Validators.required],
     availability: ['Available', Validators.required],
     date: [new Date().toISOString().slice(0, 10), Validators.required]
+  }, {
+    validators: countryMobileGroupValidator('country_code', 'mobile')
   });
 
   constructor(
@@ -97,9 +112,11 @@ export class RiderFormComponent implements OnInit {
 
         this.riderForm.patchValue({
           name: rider.name ?? '',
+          country_code: rider.country_code ?? '+91',
           mobile: rider.mobile ?? '',
           email: rider.email ?? '',
           vehicle: rider.vehicle ?? 'Bike',
+          vehicle_number: rider.vehicle_number ?? '',
           status: statusVal,
           availability: availVal,
           date: rider.date ? String(rider.date).slice(0, 10) : ''
@@ -149,8 +166,14 @@ export class RiderFormComponent implements OnInit {
 
     const raw = this.riderForm.getRawValue();
     const isInactive = (raw.status || '').toLowerCase() === 'inactive';
+    const cleanVehicleNum = String(raw.vehicle_number || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const payload = {
-      ...raw,
+      name: String(raw.name || '').trim(),
+      mobile: String(raw.mobile || '').trim(),
+      email: String(raw.email || '').trim().toLowerCase(),
+      vehicle: raw.vehicle,
+      vehicle_number: cleanVehicleNum,
+      date: raw.date,
       status: isInactive ? 'inactive' : 'active',
       availability: isInactive ? 'unavailable' : (raw.availability || '').toLowerCase()
     };
@@ -190,5 +213,17 @@ export class RiderFormComponent implements OnInit {
 
   get f() {
     return this.riderForm.controls;
+  }
+
+  onMobileKeydown(event: KeyboardEvent): void {
+    blockNonDigitKeydown(event);
+  }
+
+  onMobileInput(event: Event): void {
+    sanitizeDigitsInput(event, this.riderForm.get('mobile'), 10);
+  }
+
+  onVehicleNumberInput(event: Event): void {
+    sanitizeVehicleNumberInput(event, this.riderForm.get('vehicle_number'), 10);
   }
 }

@@ -93,7 +93,7 @@
           <p class="user-email-text">{{ userEmail || 'user@jeebly.com' }}</p>
 
           <div class="d-flex align-items-center gap-2 mt-2">
-            <span class="badge-role">{{ langService.t('Jeebly Administrator') }}</span>
+            <span class="badge-role">{{ langService.t('Jeebly ORMS Administrator') }}</span>
             <button
               *ngIf="avatarPreview"
               type="button"
@@ -140,7 +140,7 @@
                 class="form-control-custom"
                 formControlName="name"
                 [placeholder]="langService.t('Enter your full name')"
-                maxlength="100"
+                maxlength="128"
                 [class.field-updated-highlight]="isFieldsUpdated"
                 [class.is-invalid]="
                   profileForm.get('name')?.touched &&
@@ -153,42 +153,64 @@
               {{ langService.t('Full name is required.') }}
             </div>
             <div class="field-error-msg"
+                 *ngIf="profileForm.get('name')?.touched && profileForm.get('name')?.hasError('minlength')">
+              Name must contain at least 2 characters.
+            </div>
+            <div class="field-error-msg"
                  *ngIf="profileForm.get('name')?.touched && profileForm.get('name')?.hasError('maxlength')">
-              Name cannot exceed 100 characters.
+              Name cannot exceed 128 characters.
+            </div>
+            <div class="field-error-msg"
+                 *ngIf="profileForm.get('name')?.touched && profileForm.get('name')?.hasError('invalidNameChars')">
+              Name contains invalid characters. Use letters and spaces only.
             </div>
           </div>
 
-          <!-- Mobile Field -->
+          <!-- Mobile Field with Country Selector -->
           <div class="form-group mb-4">
             <label for="profileMobile" class="custom-label">
               {{ langService.t('Mobile Contact Number') }} <span class="required-asterisk">*</span>
             </label>
-            <div class="input-with-icon">
-              <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-              </svg>
-              <input
-                id="profileMobile"
-                type="tel"
-                class="form-control-custom"
-                formControlName="mobile"
-                placeholder="Enter 10-digit mobile number"
-                maxlength="10"
-                inputmode="numeric"
-                [class.field-updated-highlight]="isFieldsUpdated"
-                [class.is-invalid]="
-                  profileForm.get('mobile')?.touched &&
-                  profileForm.get('mobile')?.invalid
-                "
-              />
+            <div class="phone-input-row">
+              <select
+                id="profileCountryCode"
+                formControlName="country_code"
+                class="country-code-select"
+                aria-label="Country calling code"
+              >
+                <option *ngFor="let c of countries" [value]="c.code">
+                  {{ langService.isArabic ? c.nameAr : c.name }}
+                </option>
+              </select>
+              <div class="input-with-icon phone-number-box">
+                <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                </svg>
+                <input
+                  id="profileMobile"
+                  type="tel"
+                  class="form-control-custom"
+                  formControlName="mobile"
+                  placeholder="Enter national mobile number (max 10 digits)"
+                  maxlength="10"
+                  inputmode="numeric"
+                  (keydown)="onMobileKeydown($event)"
+                  (input)="onMobileInput($event)"
+                  [class.field-updated-highlight]="isFieldsUpdated"
+                  [class.is-invalid]="
+                    profileForm.get('mobile')?.touched &&
+                    profileForm.get('mobile')?.invalid
+                  "
+                />
+              </div>
             </div>
             <div class="field-error-msg"
                  *ngIf="profileForm.get('mobile')?.touched && profileForm.get('mobile')?.hasError('required')">
               Mobile number is required.
             </div>
             <div class="field-error-msg"
-                 *ngIf="profileForm.get('mobile')?.touched && profileForm.get('mobile')?.hasError('pattern')">
-              Please enter a valid 10-digit mobile number.
+                 *ngIf="profileForm.get('mobile')?.touched && !profileForm.get('mobile')?.hasError('required') && (profileForm.get('mobile')?.hasError('countryMobile') || profileForm.get('mobile')?.hasError('pattern'))">
+              {{ profileForm.get('mobile')?.getError('countryMobile') || 'Please enter a valid mobile number (max 10 national digits).' }}
             </div>
           </div>
 
@@ -201,7 +223,7 @@
               <span *ngIf="updatingProfile"
                     class="spinner-border spinner-border-sm me-2"
                     aria-hidden="true"></span>
-              <span>{{ updatingProfile ? langService.t('Saving Changes...') : langService.t('Save Profile Changes') }}</span>
+              <span>{{ updatingProfile ? langService.t('Saving...') : langService.t('Save') }}</span>
             </button>
           </div>
         </form>

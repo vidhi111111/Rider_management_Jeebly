@@ -68,7 +68,8 @@ class RiderRepository:
             query = query.filter(or_(
                 Rider.name.ilike(value),
                 Rider.mobile.ilike(value),
-                Rider.email.ilike(value)
+                Rider.email.ilike(value),
+                Rider.vehicle_number.ilike(value)
             ))
 
         if status:
@@ -106,6 +107,7 @@ class RiderRepository:
             "mobile": Rider.mobile,
             "email": Rider.email,
             "vehicle": Rider.vehicle,
+            "vehicle_number": Rider.vehicle_number,
             "status": Rider.status,
             "availability": Rider.availability,
             "date": Rider.date
@@ -166,9 +168,11 @@ class RiderRepository:
     def create(data: dict, profile_image: Optional[str] = None) -> Rider:
         rider = Rider(
             name=data["name"],
+            country_code=data.get("country_code", "+91"),
             mobile=data["mobile"],
             email=data["email"],
             vehicle=data["vehicle"],
+            vehicle_number=data.get("vehicle_number") or None,
             status=data["status"],
             availability=data["availability"],
             date=data["date"],

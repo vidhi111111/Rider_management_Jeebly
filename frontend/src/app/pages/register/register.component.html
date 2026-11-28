@@ -254,14 +254,6 @@
           {{ langService.isArabic ? 'Change to English' : 'Change to Arabic' }}
         </span>
       </button>
-
-      <div class="account-switch-wrap">
-        <span class="switch-prompt">{{ langService.t('alreadyHaveAccount') }}</span>
-        <a routerLink="/login" class="switch-action">
-          {{ langService.t('signInLink') }}
-          <span class="arrow-sym">&rarr;</span>
-        </a>
-      </div>
     </div>
 
     <!-- Centered Form Container -->
@@ -305,6 +297,7 @@
               type="text"
               class="custom-text-input"
               formControlName="name"
+              maxlength="128"
               [placeholder]="langService.t('fullNamePlaceholder')"
               autocomplete="name"
             />
@@ -313,7 +306,13 @@
             {{ langService.t('fullNameRequired') }}
           </div>
           <div class="input-error-msg" *ngIf="name?.hasError('minlength') && (name?.touched || name?.dirty)">
-            {{ langService.t('fullNameMinLength') }}
+            Name must contain at least 2 characters.
+          </div>
+          <div class="input-error-msg" *ngIf="name?.hasError('maxlength') && (name?.touched || name?.dirty)">
+            Name cannot exceed 128 characters.
+          </div>
+          <div class="input-error-msg" *ngIf="name?.hasError('invalidNameChars') && (name?.touched || name?.dirty)">
+            Name contains invalid characters. Use letters and spaces only.
           </div>
         </div>
 
@@ -346,31 +345,47 @@
           </div>
         </div>
 
-        <!-- 3. Phone Number Field (Placed above Password as requested) -->
+        <!-- 3. Phone Number Field with Country Selector -->
         <div class="custom-field-group">
           <label for="mobile" class="custom-field-label">
             {{ langService.t('Phone Number') }} <span class="required-asterisk">*</span>
           </label>
-          <div class="custom-input-box" [class.has-error]="isInvalid('mobile')">
-            <span class="field-leading-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-              </svg>
-            </span>
-            <input
-              id="mobile"
-              type="tel"
-              class="custom-text-input"
-              formControlName="mobile"
-              [placeholder]="langService.t('phonePlaceholder')"
-              autocomplete="tel"
-            />
+          <div class="phone-input-row">
+            <select
+              id="registerCountryCode"
+              formControlName="country_code"
+              class="country-code-select"
+              aria-label="Country calling code"
+            >
+              <option *ngFor="let c of countries" [value]="c.code">
+                {{ langService.isArabic ? c.nameAr : c.name }}
+              </option>
+            </select>
+            <div class="custom-input-box phone-number-box" [class.has-error]="isInvalid('mobile')">
+              <span class="field-leading-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                </svg>
+              </span>
+              <input
+                id="mobile"
+                type="tel"
+                class="custom-text-input"
+                formControlName="mobile"
+                maxlength="10"
+                inputmode="numeric"
+                (keydown)="onMobileKeydown($event)"
+                (input)="onMobileInput($event)"
+                [placeholder]="langService.t('phonePlaceholder')"
+                autocomplete="tel"
+              />
+            </div>
           </div>
           <div class="input-error-msg" *ngIf="mobile?.hasError('required') && (mobile?.touched || mobile?.dirty)">
             Phone number is required.
           </div>
-          <div class="input-error-msg" *ngIf="mobile?.hasError('pattern') && (mobile?.touched || mobile?.dirty)">
-            Phone number must be exactly 10 digits.
+          <div class="input-error-msg" *ngIf="!mobile?.hasError('required') && (mobile?.hasError('countryMobile') || mobile?.hasError('pattern')) && (mobile?.touched || mobile?.dirty)">
+            {{ mobile?.getError('countryMobile') || 'Enter a valid national mobile number (max 10 digits).' }}
           </div>
         </div>
 
@@ -476,6 +491,15 @@
           </svg>
           <span class="btn-text-content">{{ isSubmitting ? langService.t('creatingAccountBtn') : langService.t('signUpBtn') }}</span>
         </button>
+
+        <!-- Account Switch Link Below Sign Up Button -->
+        <div class="account-switch-wrap bottom-account-switch">
+          <span class="switch-prompt">{{ langService.t('alreadyHaveAccount') }}</span>
+          <a routerLink="/login" class="switch-action">
+            {{ langService.t('signInLink') }}
+            <span class="arrow-sym">&rarr;</span>
+          </a>
+        </div>
       </form>
     </div>
 

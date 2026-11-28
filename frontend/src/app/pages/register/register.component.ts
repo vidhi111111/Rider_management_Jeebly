@@ -11,6 +11,14 @@ import {
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
+import {
+  COUNTRY_OPTIONS,
+  CountryOption,
+  personNameValidator,
+  countryMobileGroupValidator,
+  blockNonDigitKeydown,
+  sanitizeDigitsInput
+} from '../../core/utils/validation.utils';
 
 function passwordValidator(control: AbstractControl): ValidationErrors | null {
   const password = control.value;
@@ -66,18 +74,21 @@ export class RegisterComponent {
   errorMessage = '';
   showPassword = false;
   showConfirmPassword = false;
+  readonly countries: CountryOption[] = COUNTRY_OPTIONS;
 
   registerForm: FormGroup = this.fb.group({
-    name: ['', [Validators.required, Validators.minLength(2)]],
-    email: ['', [Validators.required, Validators.email]],
-    mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{10}$/)]],
+    name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(128), personNameValidator()]],
+    email: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
+    country_code: ['+91', [Validators.required]],
+    mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{1,10}$/)]],
     password: ['', [
       Validators.required,
       Validators.minLength(8),
+      Validators.maxLength(128),
       passwordValidator
     ]],
-    confirmPassword: ['', [Validators.required]]
-  }, { validators: passwordMatchValidator });
+    confirmPassword: ['', [Validators.required, Validators.maxLength(128)]]
+  }, { validators: [passwordMatchValidator, countryMobileGroupValidator('country_code', 'mobile')] });
 
   constructor(
     private readonly fb: FormBuilder,
@@ -161,6 +172,14 @@ export class RegisterComponent {
     return !!control && control.invalid && (control.dirty || control.touched);
   }
 
+  onMobileKeydown(event: KeyboardEvent): void {
+    blockNonDigitKeydown(event);
+  }
+
+  onMobileInput(event: Event): void {
+    sanitizeDigitsInput(event, this.mobile, 10);
+  }
+
   socialLogin(provider: string): void {
     this.errorMessage = '';
     this.successMessage = `${provider} sign-in integration will be enabled soon.`;
@@ -178,10 +197,17 @@ export class RegisterComponent {
     this.isSubmitting = true;
 
     const formValues = this.registerForm.value;
-    const name = formValues.name;
-    const email = formValues.email;
+    const name = String(formValues.name || '').trim();
+    const email = String(formValues.email || '').trim();
+    const country_code = String(formValues.country_code || '+91').trim();
     const password = formValues.password;
-    const mobile = formValues.mobile.trim();
+    const mobile = String(formValues.mobile || '').trim();
+    try {
+      localStorage.setItem(`user_cc_${email.toLowerCase()}`, country_code);
+      localStorage.setItem('profile_country_code', country_code);
+    } catch {
+      // ignore storage errors
+    }
 
     this.authService.register({
       name,

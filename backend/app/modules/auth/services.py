@@ -17,7 +17,7 @@ class AuthService:
     def __init__(self, user_repo: UserRepository = None):
         self.user_repo = user_repo or UserRepository()
 
-    def register(self, name: str, email: str, mobile: str, password: str) -> Tuple[bool, str, Any, int]:
+    def register(self, name: str, email: str, mobile: str, password: str, country_code: str = "+91") -> Tuple[bool, str, Any, int]:
         if self.user_repo.get_by_email(email):
             return False, "Email already registered.", None, 409
 
@@ -36,7 +36,7 @@ class AuthService:
             mobile = mobile_candidate
 
         password_hash = bcrypt.generate_password_hash(password).decode("utf-8")
-        user = self.user_repo.create(name, email, mobile, password_hash)
+        user = self.user_repo.create(name, email, mobile, password_hash, country_code=country_code)
 
         try:
             self.user_repo.commit()

@@ -65,7 +65,7 @@ class DashboardService:
                 },
                 "recent_orders": [{
                     "id": o.id,
-                    "status": o.status,
+                    "status": "created" if str(o.status or "").strip().lower() in ("pending", "created", "") else o.status,
                     "customer": o.customer_name,
                     "created_at": o.created_at.isoformat() if o.created_at else None,
                     "rider_id": o.rider_id

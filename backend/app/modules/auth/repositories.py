@@ -21,10 +21,11 @@ class UserRepository:
         return User.query.filter(User.mobile == mobile, User.id != exclude_user_id).first()
 
     @staticmethod
-    def create(name: str, email: str, mobile: str, password_hash: str) -> User:
+    def create(name: str, email: str, mobile: str, password_hash: str, country_code: str = "+91") -> User:
         user = User(
             name=name,
             email=email,
+            country_code=country_code or "+91",
             mobile=mobile,
             password=password_hash
         )

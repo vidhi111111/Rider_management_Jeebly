@@ -106,7 +106,7 @@
   <section class="dashboard-grid">
     <!-- Panel 1: Rider Summary with Beautiful SVG Icons -->
     <div class="panel">
-      <div class="panel-header">
+      <div class="panel-header rider-summary-header">
         <div class="panel-title-wrap">
           <div class="panel-icon-badge blue-badge">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -120,6 +120,10 @@
             <h2>{{ langService.t('Rider Summary') }}</h2>
             <p class="panel-subtitle">{{ langService.t('Current status of delivery fleet personnel') }}</p>
           </div>
+        </div>
+        <div class="total-riders-badge" [attr.data-tooltip]="totalRiders + ' ' + langService.t('Total Riders')">
+          <span class="total-riders-label">{{ langService.t('Total Riders') }}:</span>
+          <strong class="total-riders-count">{{ totalRiders }}</strong>
         </div>
       </div>
 

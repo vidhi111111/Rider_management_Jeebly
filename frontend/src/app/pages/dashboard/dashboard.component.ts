@@ -47,6 +47,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   cancelledPercentage = 0;
   inProgressPercentage = 0;
 
+  totalRiders = 0;
   availableRiders = 0;
   busyRiders = 0;
   activeRiders = 0;
@@ -91,6 +92,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.busyRiders = data.rider_summary?.busy || 0;
           this.activeRiders = data.rider_summary?.active || 0;
           this.inactiveRiders = data.rider_summary?.inactive || 0;
+          this.totalRiders = data.rider_summary?.total ?? (this.activeRiders + this.inactiveRiders);
 
           this.recentOrders = data.recent_orders || [];
           this.availableRiderList = data.available_riders || [];

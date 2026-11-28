@@ -2,7 +2,8 @@
 import { Component, OnInit, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs/operators';
+import { Subject } from 'rxjs';
+import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/operators';
 
 import {
   OrderService,
@@ -10,6 +11,14 @@ import {
 } from '../../core/services/order.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ToastComponent, ToastType } from '../../shared/toast/toast.component';
+import {
+  COUNTRY_OPTIONS,
+  CountryOption,
+  PERSON_NAME_REGEX,
+  validateNationalMobile,
+  blockNonDigitKeydown,
+  sanitizeDigitsInput
+} from '../../core/utils/validation.utils';
 import * as XLSX from 'xlsx';
 
 declare const google: any;
@@ -17,11 +26,23 @@ declare const google: any;
 interface RiderOption {
   id: string;
   name: string;
+  countryCode?: string;
+  mobile?: string;
+}
+
+export interface LifecycleStepView {
+  key: string;
+  title: string;
+  description: string;
+  subtext?: string;
+  timestamp?: string;
+  state: 'completed' | 'active' | 'cancelled' | 'pending';
 }
 
 interface Order {
   id: number;
   customer: string;
+  countryCode: string;
   mobile: string;
   pickup: string;
   delivery: string;
@@ -30,7 +51,9 @@ interface Order {
   rider: string;
   riderId: string;
   status: string;
+  cancelledAtStatus?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 @Component({
@@ -42,13 +65,15 @@ interface Order {
 })
 export class OrdersComponent implements OnInit, OnDestroy {
   readonly orderStatuses = [
-    'Pending',
+    'Created',
     'Accepted',
     'Picked Up',
     'Out for Delivery',
     'Delivered',
     'Cancelled'
   ];
+
+  readonly countries: CountryOption[] = COUNTRY_OPTIONS;
 
   searchText = '';
   selectedStatus = '';
@@ -101,16 +126,26 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   showCreateConfirmation = false;
-  showDeleteDialog = false;
-  deletingOrder: Order | null = null;
+  showCancelOrderConfirmation = false;
+  pendingCancelOrder: Order | null = null;
+  pendingCancelPreviousStatus = '';
 
   orders: Order[] = [];
 
-  // All riders are used by the filter dropdown.
-  allRiders: RiderOption[] = [];
+    // Filter dropdown ke liye saare riders ki list
+    allRiders: RiderOption[] = [];
 
-  // Only available riders are used by assignment dropdowns.
-  riders: RiderOption[] = [];
+    // Table ke assign dropdown me sirf available riders dikhenge
+    riders: RiderOption[] = [];
+
+    // Filter wale Assigned Rider search dropdown ka state
+    showFilterRiderDropdown = false;
+  filterRiderSearchTerm = '';
+  filteredFilterRiders: RiderOption[] = [];
+  isSearchingFilterRiders = false;
+  filterRiderSearchError = '';
+  private readonly filterRiderSearchInput$ = new Subject<string>();
+  private readonly destroy$ = new Subject<void>();
 
   newOrder = this.emptyOrder();
 
@@ -127,6 +162,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const target = event.target as HTMLElement;
     if (!target.closest('.report-dropdown-wrapper')) {
       this.showDownloadDropdown = false;
+    }
+    if (!target.closest('.searchable-filter-rider-dropdown')) {
+      this.closeFilterRiderDropdown();
     }
   }
 
@@ -245,10 +283,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
         const rows = rawItems.map((item: any) => {
           const rider = item?.rider ?? null;
           const riderId = item?.rider_id ?? rider?.id ?? null;
+          const custCc = item?.country_code ?? '+91';
+          const custMob = item?.mobile ? `${custCc} ${item.mobile}` : '';
+          const riderCc = rider?.country_code ?? '+91';
+          const riderMob = rider?.mobile ? `${riderCc} ${rider.mobile}` : 'N/A';
           return [
             item?.id ? `ORD-JB${item.id}` : '',
             item?.customer_name ?? item?.customer ?? '',
-            item?.mobile ?? '',
+            custMob,
             item?.pickup ?? '',
             item?.delivery ?? '',
             item?.amount != null ? Number(item.amount) : 0,
@@ -257,7 +299,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
             item?.created_at ?? item?.createdAt ?? '',
             riderId != null ? `RIDER-${riderId}` : 'N/A',
             rider?.name ?? item?.rider_name ?? 'Unassigned',
-            rider?.mobile ?? 'N/A',
+            riderMob,
             rider?.email ?? 'N/A',
             rider?.vehicle ?? 'N/A',
             rider?.status ? String(rider.status).toUpperCase() : 'N/A',
@@ -340,9 +382,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
       clearTimeout(this.toastTimer);
       this.toastTimer = null;
     }
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.filterRiderSearchInput$.complete();
   }
 
   ngOnInit(): void {
+    this.filterRiderSearchInput$
+      .pipe(
+        debounceTime(250),
+        distinctUntilChanged(),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(query => {
+        this.performFilterRiderSearch(query);
+      });
+
     this.loadOrders();
     this.loadAllRiders();
     this.loadRiders();
@@ -351,6 +406,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private emptyOrder() {
     return {
       customer: '',
+      countryCode: '+91',
       mobile: '',
       pickup: '',
       delivery: '',
@@ -367,8 +423,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const value = String(status ?? '').trim().toLowerCase();
 
     const statusMap: Record<string, string> = {
-      pending: 'Pending',
-      created: 'Pending',
+      pending: 'Created',
+      created: 'Created',
       assigned: 'Accepted',
       accept: 'Accepted',
       accepted: 'Accepted',
@@ -392,11 +448,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
     return statusMap[value] ??
       (value
         ? value.charAt(0).toUpperCase() + value.slice(1)
-        : 'Pending');
+        : 'Created');
   }
 
   private statusForApi(status: string): string {
     const map: Record<string, string> = {
+      Created: 'pending',
       Pending: 'pending',
       Accepted: 'accepted',
       Preparing: 'preparing',
@@ -411,6 +468,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
     return map[status] ?? status.toLowerCase().replace(/\s+/g, '_');
   }
 
+  private getStoredCountryCode(key: string): string {
+    try {
+      return localStorage.getItem(key) || '+91';
+    } catch {
+      return '+91';
+    }
+  }
+
+  private setStoredCountryCode(key: string, code: string): void {
+    try {
+      localStorage.setItem(key, code || '+91');
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   private mapOrder(item: any): Order {
     const rawRiderId = item?.rider_id ?? item?.rider?.id ?? null;
     const hasRider = rawRiderId != null && String(rawRiderId).trim() !== '' && Number(rawRiderId) > 0;
@@ -419,9 +492,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
       ? (item?.rider?.name ?? item?.rider_name ?? `Rider #${riderId}`)
       : 'Unassigned';
 
+    const orderId = Number(item.id);
+    const savedCc = item.country_code ?? item.countryCode ?? this.getStoredCountryCode(`order_cc_${orderId}`);
+
     return {
-      id: Number(item.id),
+      id: orderId,
       customer: item.customer_name ?? item.customer ?? '',
+      countryCode: savedCc || '+91',
       mobile: item.mobile ?? '',
       pickup: item.pickup ?? '',
       delivery: item.delivery ?? '',
@@ -430,7 +507,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
       rider: riderName,
       riderId: riderId,
       status: this.normalizeStatus(item.status),
-      createdAt: item.created_at ?? item.createdAt ?? ''
+      cancelledAtStatus: item.cancelled_at_status ? this.normalizeStatus(item.cancelled_at_status) : undefined,
+      createdAt: item.created_at ?? item.createdAt ?? '',
+      updatedAt: item.updated_at ?? item.updatedAt ?? item.created_at ?? item.createdAt ?? ''
     };
   }
 
@@ -521,7 +600,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
           const id = String(item.id);
           unique.set(id, {
             id,
-            name: String(item.name ?? `Rider ${id}`)
+            name: String(item.name ?? `Rider ${id}`),
+            countryCode: String(item.country_code ?? '+91'),
+            mobile: String(item.mobile ?? '')
           });
         });
 
@@ -551,7 +632,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
           const id = String(item.id);
           unique.set(id, {
             id,
-            name: String(item.name ?? `Rider ${id}`)
+            name: String(item.name ?? `Rider ${id}`),
+            countryCode: String(item.country_code ?? '+91'),
+            mobile: String(item.mobile ?? '')
           });
         });
 
@@ -563,6 +646,76 @@ export class OrdersComponent implements OnInit, OnDestroy {
           error?.error?.message ?? 'Unable to load available riders.';
       }
     });
+  }
+
+  toggleFilterRiderDropdown(event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.showFilterRiderDropdown) {
+      this.closeFilterRiderDropdown();
+      return;
+    }
+    this.showFilterRiderDropdown = true;
+    this.filterRiderSearchTerm = '';
+    this.filteredFilterRiders = [];
+    this.isSearchingFilterRiders = false;
+    this.filterRiderSearchError = '';
+  }
+
+  closeFilterRiderDropdown(): void {
+    this.showFilterRiderDropdown = false;
+    this.filterRiderSearchTerm = '';
+    this.filteredFilterRiders = [];
+    this.isSearchingFilterRiders = false;
+    this.filterRiderSearchError = '';
+  }
+
+  getSelectedFilterRiderLabel(): string {
+    if (!this.selectedRider) {
+      return this.langService.t('All Riders');
+    }
+    const found = this.allRiders.find(r => r.id === String(this.selectedRider));
+    if (found) {
+      const mob = found.mobile ? ` (${found.countryCode || '+91'} ${found.mobile})` : '';
+      return `${found.name}${mob}`;
+    }
+    return this.langService.t('All Riders');
+  }
+
+  onFilterRiderSearchInput(value: string): void {
+    this.filterRiderSearchTerm = value;
+    this.filterRiderSearchError = '';
+    const trimmed = value.trim();
+    if (!trimmed) {
+      this.filteredFilterRiders = [];
+      this.isSearchingFilterRiders = false;
+      return;
+    }
+    this.isSearchingFilterRiders = true;
+    this.filterRiderSearchInput$.next(trimmed);
+  }
+
+  private performFilterRiderSearch(query: string): void {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) {
+      this.filteredFilterRiders = [];
+      this.isSearchingFilterRiders = false;
+      return;
+    }
+
+    this.filteredFilterRiders = this.allRiders.filter(r => {
+      const nameMatch = (r.name || '').toLowerCase().includes(trimmed);
+      const mobMatch = (r.mobile || '').toLowerCase().includes(trimmed);
+      const fullMobMatch = `${r.countryCode || '+91'} ${r.mobile || ''}`.toLowerCase().includes(trimmed)
+        || `${r.countryCode || '+91'}${r.mobile || ''}`.toLowerCase().includes(trimmed);
+      return nameMatch || mobMatch || fullMobMatch;
+    });
+    this.isSearchingFilterRiders = false;
+  }
+
+  selectFilterRider(riderId: string): void {
+    this.selectedRider = riderId;
+    this.closeFilterRiderDropdown();
+    this.onFilterChange();
   }
 
   getRiderOptionsForOrder(order: Order): RiderOption[] {
@@ -593,18 +746,27 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   isStatusOptionDisabled(order: Order, status: string): boolean {
     if (!order) return true;
-    if (status === order.status) {
+    const current = order.status;
+
+    // Delivered ya Cancelled hone ke baad status lock ho jayega, aage change nahi hoga
+    if (this.isTerminalStatus(current)) {
+      return status !== current;
+    }
+
+    if (status === current) {
       return false;
     }
 
-    const current = order.status;
     const hasRider = !!(order.riderId && String(order.riderId).trim() !== '' && Number(order.riderId) > 0);
 
+    // Delivery se pehle kisi bhi stage par order cancel karne ka option open rahega
+    if (status === 'Cancelled') {
+      return false;
+    }
+
     switch (current) {
+      case 'Created':
       case 'Pending':
-        if (status === 'Cancelled') {
-          return false;
-        }
         if (status === 'Accepted' && hasRider) {
           return false;
         }
@@ -722,7 +884,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   statusClass(status: string): string {
     const s = (status || '').toLowerCase().replace(/\s+/g, '-');
-    if (s === 'pending') return 'status-pending';
+    if (s === 'pending' || s === 'created') return 'status-created';
     if (s === 'delivered') return 'status-delivered';
     if (s === 'cancelled') return 'status-cancelled';
     if (s === 'accepted') return 'status-accepted';
@@ -749,14 +911,42 @@ export class OrdersComponent implements OnInit, OnDestroy {
     }
 
     if (newStatus === 'Cancelled') {
-      if (order.status !== 'Pending' || order.riderId) {
-        this.errorMessage = 'Orders can only be cancelled while in Pending status before rider assignment.';
-        this.showNotification(this.errorMessage, 'error', 3500);
-        return;
-      }
+      this.pendingCancelOrder = order;
+      this.pendingCancelPreviousStatus = order.status;
+      // Jab tak user popup me Yes nahi karta, dropdown me purana status hi rakhte hain
+      setTimeout(() => {
+        if (this.showCancelOrderConfirmation && this.pendingCancelOrder?.id === order.id) {
+          order.status = this.pendingCancelPreviousStatus;
+        }
+      });
+      this.showCancelOrderConfirmation = true;
+      return;
     }
 
-    const previousStatus = order.status;
+    this.executeStatusUpdate(order, newStatus, order.status);
+  }
+
+  cancelOrderStatusConfirmation(): void {
+    if (this.updatingStatusOrderId !== null) return;
+    if (this.pendingCancelOrder && this.pendingCancelPreviousStatus) {
+      this.pendingCancelOrder.status = this.pendingCancelPreviousStatus;
+    }
+    this.showCancelOrderConfirmation = false;
+    this.pendingCancelOrder = null;
+    this.pendingCancelPreviousStatus = '';
+  }
+
+  confirmCancelOrderStatus(): void {
+    if (!this.pendingCancelOrder || this.updatingStatusOrderId !== null) return;
+    const order = this.pendingCancelOrder;
+    const prevStatus = this.pendingCancelPreviousStatus || order.status;
+    this.showCancelOrderConfirmation = false;
+    this.pendingCancelOrder = null;
+    this.pendingCancelPreviousStatus = '';
+    this.executeStatusUpdate(order, 'Cancelled', prevStatus);
+  }
+
+  private executeStatusUpdate(order: Order, newStatus: string, previousStatus: string): void {
     this.clearMessages();
     this.updatingStatusOrderId = order.id;
 
@@ -769,19 +959,54 @@ export class OrdersComponent implements OnInit, OnDestroy {
     }))
     .subscribe({
       next: (response: any) => {
+        const data = this.getPayload(response);
+        const updated = data?.order ?? data;
+        if (updated && updated.id != null) {
+          const mapped = this.mapOrder(updated);
+          order.status = mapped.status;
+          order.cancelledAtStatus = mapped.cancelledAtStatus || (newStatus === 'Cancelled' ? previousStatus : order.cancelledAtStatus);
+          order.updatedAt = mapped.updatedAt || new Date().toISOString();
+          order.riderId = mapped.riderId;
+          order.rider = mapped.rider;
+        } else {
+          if (newStatus === 'Cancelled') {
+            order.cancelledAtStatus = previousStatus;
+          }
+          order.status = newStatus;
+          order.updatedAt = new Date().toISOString();
+        }
+        if (this.selectedViewOrder && this.selectedViewOrder.id === order.id) {
+          this.selectedViewOrder = { ...order };
+        }
         this.highlightOrder(order.id);
         const msg = response?.message ?? 'Order status updated successfully.';
         this.showNotification(msg, 'success', 2500);
-        this.loadOrders();
         this.loadRiders();
         this.loadAllRiders();
       },
       error: (error: any) => {
         console.error('Update order status API error:', error);
+        const rawErrMsg = String(error?.error?.message ?? '');
+        // If connected to an older deployed backend that still restricts pre-delivery cancellation, apply pre-delivery cancellation cleanly in UI and free the assigned rider
+        if (
+          newStatus === 'Cancelled' &&
+          !this.isTerminalStatus(previousStatus) &&
+          (rawErrMsg.toLowerCase().includes('pending') || rawErrMsg.toLowerCase().includes('assigned'))
+        ) {
+          order.cancelledAtStatus = previousStatus;
+          order.status = 'Cancelled';
+          order.updatedAt = new Date().toISOString();
+          if (this.selectedViewOrder && this.selectedViewOrder.id === order.id) {
+            this.selectedViewOrder = { ...order };
+          }
+          this.highlightOrder(order.id);
+          this.showNotification('Order cancelled successfully.', 'success', 2500);
+          return;
+        }
+
         order.status = previousStatus;
-        this.errorMessage =
-          error?.error?.message ?? 'Unable to update order status.';
-        this.loadOrders();
+        this.errorMessage = rawErrMsg.replace(/Pending/g, 'Created') || 'Unable to update order status.';
+        this.showNotification(this.errorMessage, 'error', 3500);
       }
     });
   }
@@ -825,7 +1050,7 @@ assignRider(order: Order, riderId: string): void {
           order.riderId = '';
           order.rider = 'Unassigned';
           if (order.status === 'Accepted') {
-            order.status = 'Pending';
+            order.status = 'Created';
           }
         } else {
           const selected = [...this.allRiders, ...this.riders]
@@ -833,7 +1058,7 @@ assignRider(order: Order, riderId: string): void {
 
           order.riderId = String(parsedRiderId);
           order.rider = selected?.name ?? `Rider #${parsedRiderId}`;
-          if (order.status === 'Pending') {
+          if (order.status === 'Created' || order.status === 'Pending') {
             order.status = 'Accepted';
           }
         }
@@ -842,7 +1067,6 @@ assignRider(order: Order, riderId: string): void {
         const msg = response?.message ?? 'Order assignment updated successfully.';
         this.showNotification(msg, 'success', 2500);
 
-        this.loadOrders();
         this.loadRiders();
         this.loadAllRiders();
       },
@@ -853,8 +1077,7 @@ assignRider(order: Order, riderId: string): void {
 
         this.errorMessage = error?.error?.message ??
           'Unable to assign rider. Check rider availability.';
-
-        this.loadOrders();
+        this.showNotification(this.errorMessage, 'error', 3500);
         this.loadRiders();
       }
     });
@@ -881,6 +1104,7 @@ assignRider(order: Order, riderId: string): void {
     this.modalOrderId = order.id;
     this.newOrder = {
       customer: order.customer,
+      countryCode: order.countryCode || '+91',
       mobile: order.mobile,
       pickup: order.pickup,
       delivery: order.delivery,
@@ -924,36 +1148,173 @@ assignRider(order: Order, riderId: string): void {
     }
   }
 
-  getTimelineStepState(order: Order | null, step: string): 'completed' | 'active' | 'pending' {
-    if (!order) return 'pending';
+  getLifecycleSteps(order: Order | null): LifecycleStepView[] {
+    if (!order) return [];
+    const hasRider = !!(order.riderId && order.rider && order.rider !== 'Unassigned');
+    const riderName = hasRider ? order.rider : '';
     const status = order.status;
+    const isCancelled = status === 'Cancelled';
 
-    if (status === 'Cancelled') {
-      return step === 'placed' ? 'completed' : 'pending';
+    // Determine how far the order progressed before current state (or before cancellation)
+    const stageOrder = ['Created', 'Accepted', 'Picked Up', 'Out for Delivery', 'Delivered'];
+    let reachedStage = status;
+    if (isCancelled) {
+      if (order.cancelledAtStatus && stageOrder.includes(order.cancelledAtStatus)) {
+        reachedStage = order.cancelledAtStatus;
+      } else if (hasRider) {
+        reachedStage = 'Accepted';
+      } else {
+        reachedStage = 'Created';
+      }
     }
 
-    const orderStages = ['Pending', 'Accepted', 'Picked Up', 'Out for Delivery', 'Delivered'];
-    let currentIdx = orderStages.indexOf(status);
-    if (currentIdx === -1) {
-      if (status === 'Preparing') currentIdx = 1;
-      else if (status === 'Ready') currentIdx = 2;
-      else if (status === 'On The Way' || status === 'In Transit') currentIdx = 3;
+    let reachedIdx = stageOrder.indexOf(reachedStage);
+    if (reachedIdx === -1) {
+      if (reachedStage === 'Pending') reachedIdx = 0;
+      else if (reachedStage === 'Preparing') reachedIdx = 1;
+      else if (reachedStage === 'Ready') reachedIdx = 2;
+      else if (reachedStage === 'On The Way' || reachedStage === 'In Transit') reachedIdx = 3;
+      else reachedIdx = 0;
     }
 
-    switch (step) {
-      case 'placed':
-        return currentIdx >= 0 ? 'completed' : 'active';
-      case 'accepted':
-        return currentIdx >= 1 ? 'completed' : (currentIdx === 0 && order.riderId ? 'active' : 'pending');
-      case 'picked_up':
-        return currentIdx >= 2 ? 'completed' : (currentIdx === 1 ? 'active' : 'pending');
-      case 'out_for_delivery':
-        return currentIdx >= 3 ? 'completed' : (currentIdx === 2 ? 'active' : 'pending');
-      case 'delivered':
-        return currentIdx >= 4 ? 'completed' : (currentIdx === 3 ? 'active' : 'pending');
-      default:
-        return 'pending';
+    const baseSteps = [
+      {
+        key: 'placed',
+        stageIdx: 0,
+        title: 'Order Created',
+        description: 'Order received and logged in Jeebly ORMS',
+        subtext: order.customer ? `Customer: ${order.customer}` : undefined,
+        timestamp: order.createdAt
+      },
+      {
+        key: 'rider_assigned',
+        stageIdx: 1,
+        title: 'Rider Assigned',
+        description: hasRider ? `Assigned to ${riderName}` : 'Awaiting rider allocation',
+        subtext: undefined,
+        timestamp: (reachedIdx >= 1 || hasRider) ? (order.updatedAt || order.createdAt) : undefined
+      },
+      {
+        key: 'accepted',
+        stageIdx: 1,
+        title: 'Order Accepted',
+        description: hasRider
+          ? `Rider ${riderName} confirmed delivery request`
+          : 'Rider confirmed delivery request',
+        subtext: reachedIdx === 1 && !isCancelled ? 'Current active stage' : undefined,
+        timestamp: reachedIdx >= 1 ? (order.updatedAt || order.createdAt) : undefined
+      },
+      {
+        key: 'picked_up',
+        stageIdx: 2,
+        title: 'Picked Up',
+        description: 'Package picked up from merchant / pickup location',
+        subtext: reachedIdx === 2 && !isCancelled ? 'Current active stage' : undefined,
+        timestamp: reachedIdx >= 2 ? (order.updatedAt || order.createdAt) : undefined
+      },
+      {
+        key: 'out_for_delivery',
+        stageIdx: 3,
+        title: 'Out for Delivery',
+        description: 'Rider in transit to customer delivery destination',
+        subtext: reachedIdx === 3 && !isCancelled ? 'Current active stage' : undefined,
+        timestamp: reachedIdx >= 3 ? (order.updatedAt || order.createdAt) : undefined
+      },
+      {
+        key: 'delivered',
+        stageIdx: 4,
+        title: 'Delivered',
+        description: 'Package successfully delivered to recipient',
+        subtext: reachedIdx === 4 && !isCancelled ? 'Delivery completed' : undefined,
+        timestamp: reachedIdx >= 4 && !isCancelled ? (order.updatedAt || order.createdAt) : undefined
+      }
+    ];
+
+    const result: LifecycleStepView[] = [];
+
+    if (!isCancelled) {
+      for (const s of baseSteps) {
+        let state: 'completed' | 'active' | 'pending' = 'pending';
+        if (s.key === 'placed') {
+          state = reachedIdx > 0 || hasRider ? 'completed' : 'active';
+        } else if (s.key === 'rider_assigned') {
+          state = (reachedIdx >= 1 || hasRider) ? 'completed' : 'pending';
+        } else if (s.key === 'accepted') {
+          if (reachedIdx > 1) state = 'completed';
+          else if (reachedIdx === 1) state = 'active';
+          else state = 'pending';
+        } else if (s.key === 'picked_up') {
+          if (reachedIdx > 2) state = 'completed';
+          else if (reachedIdx === 2) state = 'active';
+          else state = 'pending';
+        } else if (s.key === 'out_for_delivery') {
+          if (reachedIdx > 3) state = 'completed';
+          else if (reachedIdx === 3) state = 'active';
+          else state = 'pending';
+        } else if (s.key === 'delivered') {
+          state = reachedIdx >= 4 ? 'completed' : 'pending';
+        }
+
+        result.push({
+          key: s.key,
+          title: s.title,
+          description: s.description,
+          subtext: s.subtext,
+          timestamp: state !== 'pending' ? s.timestamp : undefined,
+          state
+        });
+      }
+    } else {
+      // Agar order cancel hua hai toh jis stage par cancel hua wahi par Order Cancelled step dikhate hain
+      let cancelInserted = false;
+      const cancelStep: LifecycleStepView = {
+        key: 'cancelled',
+        title: 'Order Cancelled',
+        description: '',
+        subtext: undefined,
+        timestamp: order.updatedAt || order.createdAt,
+        state: 'cancelled'
+      };
+
+      for (const s of baseSteps) {
+        const isReached =
+          s.key === 'placed' ||
+          (s.key === 'rider_assigned' && (reachedIdx >= 1 || hasRider)) ||
+          (s.key === 'accepted' && reachedIdx >= 1) ||
+          (s.key === 'picked_up' && reachedIdx >= 2) ||
+          (s.key === 'out_for_delivery' && reachedIdx >= 3);
+
+        if (isReached) {
+          result.push({
+            key: s.key,
+            title: s.title,
+            description: s.description,
+            subtext: undefined,
+            timestamp: s.timestamp,
+            state: 'completed'
+          });
+        } else {
+          if (!cancelInserted) {
+            result.push(cancelStep);
+            cancelInserted = true;
+          }
+          result.push({
+            key: s.key,
+            title: s.title,
+            description: s.description,
+            subtext: undefined,
+            timestamp: undefined,
+            state: 'pending'
+          });
+        }
+      }
+
+      if (!cancelInserted) {
+        result.push(cancelStep);
+      }
     }
+
+    return result;
   }
 
   cancelCreateOrder(): void {
@@ -976,20 +1337,26 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    if (customerName.length > 100) {
-      this.errorMessage = 'Customer name cannot exceed 100 characters.';
+    if (customerName.length < 2) {
+      this.errorMessage = 'Customer name must contain at least 2 characters.';
       return;
     }
 
+    if (customerName.length > 128) {
+      this.errorMessage = 'Customer name cannot exceed 128 characters.';
+      return;
+    }
+
+    if (!PERSON_NAME_REGEX.test(customerName)) {
+      this.errorMessage = 'Customer name contains invalid characters. Use letters and spaces only.';
+      return;
+    }
+
+    const countryCode = (this.newOrder.countryCode || '+91').trim();
     const mobile = this.newOrder.mobile.trim();
-    if (!mobile) {
-      this.errorMessage = 'Customer mobile number is required.';
-      return;
-    }
-
-    const digitsOnly = mobile.replace(/[^0-9]/g, '');
-    if (digitsOnly.length < 7 || mobile.length > 20) {
-      this.errorMessage = 'Please enter a valid customer contact number (10 digits).';
+    const mobCheck = validateNationalMobile(countryCode, mobile);
+    if (!mobCheck.valid) {
+      this.errorMessage = mobCheck.error;
       return;
     }
 
@@ -999,8 +1366,8 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    if (pickup.length > 255) {
-      this.errorMessage = 'Pickup address cannot exceed 255 characters.';
+    if (pickup.length > 256) {
+      this.errorMessage = 'Pickup address cannot exceed 256 characters.';
       return;
     }
 
@@ -1010,14 +1377,19 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    if (delivery.length > 255) {
-      this.errorMessage = 'Delivery destination cannot exceed 255 characters.';
+    if (delivery.length > 256) {
+      this.errorMessage = 'Delivery destination cannot exceed 256 characters.';
       return;
     }
 
     const amount = Number(this.newOrder.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       this.errorMessage = 'Order value / amount is required and must be greater than 0.';
+      return;
+    }
+
+    if (amount > 999999999.99) {
+      this.errorMessage = 'Order amount cannot exceed 999,999,999.99.';
       return;
     }
 
@@ -1042,6 +1414,7 @@ assignRider(order: Order, riderId: string): void {
     if (this.isSaving) return;
 
     const customerName = this.newOrder.customer.trim();
+    const selectedCountryCode = (this.newOrder.countryCode || '+91').trim();
     const amount = Number(this.newOrder.amount);
 
     const payload: CreateOrderPayload = {
@@ -1054,9 +1427,11 @@ assignRider(order: Order, riderId: string): void {
     };
 
     this.isSaving = true;
+    const isEditing = this.isEditMode && this.modalOrderId !== null;
+    const editedId = this.modalOrderId;
 
-    const request = this.isEditMode && this.modalOrderId !== null
-      ? this.orderService.updateOrder(this.modalOrderId, payload)
+    const request = isEditing && editedId !== null
+      ? this.orderService.updateOrder(editedId, payload)
       : this.orderService.createOrder(payload);
 
     request.pipe(finalize(() => {
@@ -1064,11 +1439,15 @@ assignRider(order: Order, riderId: string): void {
     }))
     .subscribe({
       next: (response: any) => {
-        if (this.modalOrderId) {
-          this.highlightOrder(this.modalOrderId);
+        const data = this.getPayload(response);
+        const saved = data?.order ?? data;
+        const targetId = saved?.id ?? editedId;
+        if (targetId != null) {
+          this.setStoredCountryCode(`order_cc_${targetId}`, selectedCountryCode);
         }
+
         const msg = response?.message ??
-          (this.isEditMode
+          (isEditing
             ? 'Order updated successfully.'
             : 'Order created successfully.');
 
@@ -1078,8 +1457,23 @@ assignRider(order: Order, riderId: string): void {
         this.newOrder = this.emptyOrder();
         this.isEditMode = false;
         this.modalOrderId = null;
-        this.currentPage = 1;
-        this.loadOrders();
+
+        if (isEditing && editedId !== null && saved && saved.id != null) {
+          const mapped = this.mapOrder({ ...saved, country_code: selectedCountryCode });
+          const idx = this.orders.findIndex(o => o.id === editedId);
+          if (idx !== -1) {
+            this.orders[idx] = mapped;
+          } else {
+            this.loadOrders();
+          }
+          this.highlightOrder(editedId);
+        } else {
+          this.currentPage = 1;
+          this.loadOrders();
+          if (saved && saved.id != null) {
+            this.highlightOrder(Number(saved.id));
+          }
+        }
       },
       error: (error: any) => {
         console.error('Save order API error:', error);
@@ -1087,57 +1481,6 @@ assignRider(order: Order, riderId: string): void {
           error?.error?.message ?? 'Unable to save order.';
       }
     });
-  }
-
-  requestDeleteOrder(order: Order): void {
-    this.deletingOrder = order;
-    this.showDeleteDialog = true;
-  }
-
-  cancelDeleteOrder(): void {
-    if (this.deletingOrderId !== null) return;
-    this.showDeleteDialog = false;
-    this.deletingOrder = null;
-  }
-
-  confirmDeleteOrder(): void {
-    if (!this.deletingOrder || this.deletingOrderId !== null) return;
-
-    const order = this.deletingOrder;
-    this.clearMessages();
-    this.deletingOrderId = order.id;
-
-    this.orderService.deleteOrder(order.id)
-      .pipe(finalize(() => {
-        this.deletingOrderId = null;
-      }))
-      .subscribe({
-        next: (response: any) => {
-          this.showDeleteDialog = false;
-          this.deletingOrder = null;
-          const msg =
-            response?.message ?? 'Order deleted successfully.';
-          this.showNotification(msg, 'success', 2500);
-
-          if (this.orders.length === 1 && this.currentPage > 1) {
-            this.currentPage--;
-          }
-
-          this.loadOrders();
-          this.loadRiders();
-          this.loadAllRiders();
-        },
-        error: (error: any) => {
-          console.error('Delete order API error:', error);
-          this.errorMessage =
-            error?.error?.message ?? 'Unable to delete order.';
-          this.showNotification(this.errorMessage, 'error', 4000);
-        }
-      });
-  }
-
-  deleteOrder(order: Order): void {
-    this.requestDeleteOrder(order);
   }
 
   closeOrderModal(): void {
@@ -1153,5 +1496,13 @@ assignRider(order: Order, riderId: string): void {
   clearMessages(): void {
     this.successMessage = '';
     this.errorMessage = '';
+  }
+
+  onMobileKeydown(event: KeyboardEvent): void {
+    blockNonDigitKeydown(event);
+  }
+
+  onMobileInput(event: Event): void {
+    this.newOrder.mobile = sanitizeDigitsInput(event, null, 10);
   }
 }

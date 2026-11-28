@@ -7,6 +7,7 @@ export interface UserProfile {
   id: number;
   name: string;
   email: string;
+  country_code?: string;
   mobile: string;
   profile_image?: string | null;
   avatar?: string | null;
@@ -21,6 +22,7 @@ export interface ProfileResponse {
 
 export interface UpdateProfilePayload {
   name?: string;
+  country_code?: string;
   mobile?: string;
   profile_image?: string | null;
   remove_photo?: boolean;

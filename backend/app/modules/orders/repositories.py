@@ -67,7 +67,11 @@ class OrderRepository:
             query = query.filter(or_(*conditions))
 
         if status:
-            query = query.filter(db.func.lower(Order.status) == status)
+            clean_st = status.strip().lower()
+            if clean_st in ("created", "pending"):
+                query = query.filter(db.func.lower(Order.status).in_(["created", "pending"]))
+            else:
+                query = query.filter(db.func.lower(Order.status) == clean_st)
 
         if rider_id is not None:
             query = query.filter(Order.rider_id == rider_id)
@@ -147,12 +151,13 @@ class OrderRepository:
     def create(data: dict) -> Order:
         order = Order(
             customer_name=data["customer_name"],
+            country_code=data.get("country_code", "+91"),
             mobile=data.get("mobile"),
             pickup=data.get("pickup"),
             delivery=data.get("delivery"),
             amount=data.get("amount"),
             currency=data.get("currency", "AED"),
-            status="pending",
+            status="created",
             rider_id=None
         )
         db.session.add(order)

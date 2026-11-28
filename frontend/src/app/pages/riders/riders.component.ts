@@ -8,6 +8,16 @@ import { environment } from '../../../environments/environment';
 import { RiderService } from '../../core/services/rider.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ToastComponent, ToastType } from '../../shared/toast/toast.component';
+import {
+  COUNTRY_OPTIONS,
+  CountryOption,
+  personNameValidator,
+  countryMobileGroupValidator,
+  blockNonDigitKeydown,
+  sanitizeDigitsInput,
+  vehicleNumberValidator,
+  sanitizeVehicleNumberInput
+} from '../../core/utils/validation.utils';
 
 type RiderStatus = 'active' | 'inactive';
 type RiderAvailability = 'available' | 'busy' | 'unavailable';
@@ -15,9 +25,11 @@ type RiderAvailability = 'available' | 'busy' | 'unavailable';
 interface Rider {
   id: number;
   name: string;
+  country_code?: string;
   mobile: string;
   email: string;
   vehicle: string;
+  vehicle_number?: string;
   status: RiderStatus | string;
   availability: RiderAvailability | string;
   date: string;
@@ -86,6 +98,7 @@ export class RidersComponent implements OnInit, OnDestroy {
   editingRiderId: number | null = null;
   selectedRider: Rider | null = null;
   deletingRider: Rider | null = null;
+  togglingRiderIds = new Set<number>();
 
   selectedImageFile: File | null = null;
   imagePreviewUrl: string | null = null;
@@ -100,6 +113,7 @@ export class RidersComponent implements OnInit, OnDestroy {
   ];
 
   readonly vehicles = ['Bike', 'Scooter', 'Car', 'Van'];
+  readonly countries: CountryOption[] = COUNTRY_OPTIONS;
 
   readonly availabilityOptions: { value: RiderAvailability; label: string }[] = [
     { value: 'available', label: 'Available' },
@@ -119,13 +133,17 @@ export class RidersComponent implements OnInit, OnDestroy {
     public readonly langService: LanguageService
   ) {
     this.riderForm = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
-      mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{10}$/)]],
+      name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(128), personNameValidator()]],
+      country_code: ['+91', [Validators.required]],
+      mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{1,10}$/)]],
       email: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
       vehicle: ['Bike', Validators.required],
+      vehicle_number: ['', [Validators.required, Validators.maxLength(10), vehicleNumberValidator()]],
       status: ['active', Validators.required],
       availability: ['available', Validators.required],
       date: [this.today(), Validators.required]
+    }, {
+      validators: countryMobileGroupValidator('country_code', 'mobile')
     });
 
     this.riderForm.get('status')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(status => {
@@ -303,12 +321,17 @@ export class RidersComponent implements OnInit, OnDestroy {
   }
 
   goToPage(page: number): void {
-    if (page < 1 || page > this.totalPages || page === this.currentPage) {
+    const maxPages = Math.max(this.totalPages, 1);
+    if (page < 1 || page > maxPages || page === this.currentPage || this.isLoading) {
       return;
     }
 
     this.currentPage = page;
     this.loadRiders();
+  }
+
+  firstPage(): void {
+    this.goToPage(1);
   }
 
   previousPage(): void {
@@ -317,6 +340,10 @@ export class RidersComponent implements OnInit, OnDestroy {
 
   nextPage(): void {
     this.goToPage(this.currentPage + 1);
+  }
+
+  lastPage(): void {
+    this.goToPage(Math.max(this.totalPages, 1));
   }
 
   loadRiders(): void {
@@ -377,7 +404,10 @@ export class RidersComponent implements OnInit, OnDestroy {
             return;
           }
 
-          this.riders = data.riders;
+          this.riders = data.riders.map(r => ({
+            ...r,
+            vehicle_number: r.vehicle_number || this.getStoredVehicleNumber(r.id)
+          }));
           this.totalRecords = Number(data.totalRecords) || 0;
           this.totalPages = Number(data.totalPages) || 0;
           this.currentPage = Number(data.page) || 1;
@@ -405,6 +435,24 @@ export class RidersComponent implements OnInit, OnDestroy {
     this.openActionMenuId = null;
   }
 
+  private getStoredVehicleNumber(riderId: number): string {
+    try {
+      return localStorage.getItem(`rider_vnum_${riderId}`) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  private setStoredVehicleNumber(riderId: number, vehicleNum: string): void {
+    try {
+      if (vehicleNum) {
+        localStorage.setItem(`rider_vnum_${riderId}`, vehicleNum);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   openAddRider(): void {
     this.closeActionMenu();
     this.dismissToast();
@@ -415,9 +463,11 @@ export class RidersComponent implements OnInit, OnDestroy {
 
     this.riderForm.reset({
       name: '',
+      country_code: '+91',
       mobile: '',
       email: '',
       vehicle: 'Bike',
+      vehicle_number: '',
       status: 'active',
       availability: 'available',
       date: this.today()
@@ -437,12 +487,15 @@ export class RidersComponent implements OnInit, OnDestroy {
 
     const normStatus = this.normalizeStatus(rider.status);
     const normAvail = normStatus === 'inactive' ? 'unavailable' : this.normalizeAvailability(rider.availability, normStatus);
+    const initialVNum = rider.vehicle_number || this.getStoredVehicleNumber(rider.id);
 
     this.riderForm.reset({
       name: rider.name || '',
+      country_code: rider.country_code || '+91',
       mobile: rider.mobile || '',
       email: rider.email || '',
       vehicle: rider.vehicle || 'Bike',
+      vehicle_number: initialVNum,
       status: normStatus,
       availability: normAvail,
       date: rider.date || this.today()
@@ -471,12 +524,15 @@ export class RidersComponent implements OnInit, OnDestroy {
 
           const dStatus = this.normalizeStatus(details.status);
           const dAvail = dStatus === 'inactive' ? 'unavailable' : this.normalizeAvailability(details.availability, dStatus);
+          const detailedVNum = details.vehicle_number || this.getStoredVehicleNumber(details.id) || initialVNum;
 
           this.riderForm.patchValue({
             name: details.name || '',
+            country_code: details.country_code || '+91',
             mobile: details.mobile || '',
             email: details.email || '',
             vehicle: details.vehicle || 'Bike',
+            vehicle_number: detailedVNum,
             status: dStatus,
             availability: dAvail,
             date: details.date || this.today()
@@ -633,58 +689,107 @@ export class RidersComponent implements OnInit, OnDestroy {
     const status = this.normalizeStatus(value.status);
     const availability = status === 'inactive' ? 'unavailable' : this.normalizeAvailability(value.availability, status);
 
-    const formData = new FormData();
-    formData.append('name', String(value.name).trim());
-    formData.append('mobile', String(value.mobile).trim());
-    formData.append('email', String(value.email).trim().toLowerCase());
-    formData.append('vehicle', String(value.vehicle));
-    formData.append('status', status);
-    formData.append('availability', availability);
-    formData.append('date', String(value.date));
+    const cleanVehicleNumber = String(value.vehicle_number || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const buildFormData = (includeExtraFields: boolean) => {
+      const fd = new FormData();
+      fd.append('name', String(value.name).trim());
+      fd.append('mobile', String(value.mobile).trim());
+      fd.append('email', String(value.email).trim().toLowerCase());
+      fd.append('vehicle', String(value.vehicle));
+      if (includeExtraFields && cleanVehicleNumber) {
+        fd.append('vehicle_number', cleanVehicleNumber);
+      }
+      fd.append('status', status);
+      fd.append('availability', availability);
+      fd.append('date', String(value.date));
 
-    if (this.selectedImageFile) {
-      formData.append('profile_image', this.selectedImageFile, this.selectedImageFile.name);
-    } else if (this.photoRemoved && !isCreating) {
-      formData.append('remove_photo', 'true');
-    }
+      if (this.selectedImageFile) {
+        fd.append('profile_image', this.selectedImageFile, this.selectedImageFile.name);
+      } else if (this.photoRemoved && !isCreating) {
+        fd.append('remove_photo', 'true');
+      }
+      return fd;
+    };
 
     this.isSaving = true;
 
-    const request$ = !isCreating
-      ? this.http.put<ApiResponse<Rider>>(`${this.apiUrl}/${this.editingRiderId}`, formData)
-      : this.http.post<ApiResponse<Rider>>(this.apiUrl, formData);
+    const sendReq = (includeExtra: boolean) => {
+      const fd = buildFormData(includeExtra);
+      return !isCreating
+        ? this.http.put<ApiResponse<Rider>>(`${this.apiUrl}/${this.editingRiderId}`, fd)
+        : this.http.post<ApiResponse<Rider>>(this.apiUrl, fd);
+    };
 
-    request$
+    const handleSuccess = (response: ApiResponse<Rider>) => {
+      if (response?.success === false) {
+        this.formError = response.message || 'Unable to save rider.';
+        this.showNotification(this.formError, 'error');
+        return;
+      }
+
+      const savedRider = this.unwrap<Rider>(response);
+      const targetId = savedRider?.id ?? this.editingRiderId;
+      if (targetId != null && cleanVehicleNumber) {
+        this.setStoredVehicleNumber(Number(targetId), cleanVehicleNumber);
+      }
+      if (savedRider) {
+        savedRider.country_code = savedRider.country_code || String(value.country_code || '+91').trim();
+        savedRider.vehicle_number = savedRider.vehicle_number || cleanVehicleNumber;
+      }
+      this.showRiderModal = false;
+      const editedId = this.editingRiderId;
+      this.editingRiderId = null;
+      this.resetImageSelection();
+
+      const successMsg = isCreating
+        ? 'Rider created successfully'
+        : 'Rider updated successfully';
+
+      this.showNotification(successMsg, 'success', 2500);
+      if (!isCreating && editedId !== null && savedRider && savedRider.id) {
+        const idx = this.riders.findIndex(r => r.id === editedId);
+        if (idx !== -1) {
+          this.riders[idx] = { ...this.riders[idx], ...savedRider, vehicle_number: savedRider.vehicle_number || cleanVehicleNumber };
+        } else {
+          this.loadRiders();
+        }
+      } else {
+        this.currentPage = 1;
+        this.loadRiders();
+      }
+    };
+
+    sendReq(true)
       .pipe(
         timeout(15000),
-        takeUntil(this.destroy$),
-        finalize(() => {
-          this.isSaving = false;
-        })
+        takeUntil(this.destroy$)
       )
       .subscribe({
         next: response => {
-          if (response?.success === false) {
-            this.formError = response.message || 'Unable to save rider.';
-            this.showNotification(this.formError, 'error');
-            return;
-          }
-
-          this.showRiderModal = false;
-          this.editingRiderId = null;
-          this.resetImageSelection();
-
-          const successMsg = isCreating
-            ? 'Rider created successfully'
-            : 'Rider updated successfully';
-
-          this.showNotification(successMsg, 'success', 2500);
-          this.currentPage = 1;
-          this.loadRiders();
+          this.isSaving = false;
+          handleSuccess(response);
         },
         error: error => {
           const errors = error.error?.errors as Record<string, string> | undefined;
+          // Agar purana deployed server extra field accept na kare toh bina vehicle_number retry karke local store kar lete hain
+          if (errors && errors['vehicle_number'] && errors['vehicle_number'].toLowerCase().includes('unknown')) {
+            sendReq(false)
+              .pipe(
+                timeout(15000),
+                takeUntil(this.destroy$),
+                finalize(() => { this.isSaving = false; })
+              )
+              .subscribe({
+                next: res => handleSuccess(res),
+                error: err2 => {
+                  this.formError = err2.error?.message || 'Unable to save rider.';
+                  this.showNotification(this.formError, 'error');
+                }
+              });
+            return;
+          }
 
+          this.isSaving = false;
           if (errors && Object.keys(errors).length) {
             this.formError = Object.entries(errors)
               .map(([field, message]) => `${field}: ${message}`)
@@ -789,6 +894,105 @@ export class RidersComponent implements OnInit, OnDestroy {
     }
   }
 
+  // Rider status Active/Inactive toggle switch ka handler
+  toggleRiderStatus(rider: Rider): void {
+    if (!rider || this.togglingRiderIds.has(rider.id)) {
+      return;
+    }
+
+    const prevStatus = rider.status;
+    const prevAvail = rider.availability;
+    const isCurrentlyActive = this.normalizeStatus(prevStatus) === 'active';
+
+    if (isCurrentlyActive && this.normalizeAvailability(prevAvail, prevStatus) === 'busy') {
+      this.showNotification('Cannot set a Busy rider with an active order to Inactive.', 'warning', 3000);
+      return;
+    }
+
+    const nextStatus: RiderStatus = isCurrentlyActive ? 'inactive' : 'active';
+    const nextAvail: RiderAvailability = nextStatus === 'inactive' ? 'unavailable' : 'available';
+
+    rider.status = nextStatus;
+    rider.availability = nextAvail;
+    this.togglingRiderIds.add(rider.id);
+
+    const vNum = String(rider.vehicle_number || this.getStoredVehicleNumber(rider.id) || '').trim().toUpperCase();
+    const buildToggleFormData = (includeVehicleNum: boolean) => {
+      const formData = new FormData();
+      formData.append('name', String(rider.name || '').trim());
+      formData.append('mobile', String(rider.mobile || '').trim());
+      formData.append('email', String(rider.email || '').trim().toLowerCase());
+      formData.append('vehicle', String(rider.vehicle || 'Bike'));
+      if (includeVehicleNum && vNum) {
+        formData.append('vehicle_number', vNum);
+      }
+      formData.append('status', nextStatus);
+      formData.append('availability', nextAvail);
+      formData.append('date', rider.date ? String(rider.date).slice(0, 10) : this.today());
+      return formData;
+    };
+
+    this.http.put<ApiResponse<Rider>>(`${this.apiUrl}/${rider.id}`, buildToggleFormData(true))
+      .pipe(
+        timeout(15000),
+        takeUntil(this.destroy$)
+      )
+      .subscribe({
+        next: response => {
+          this.togglingRiderIds.delete(rider.id);
+          const updated = this.unwrap<Rider>(response);
+          if (updated && updated.id) {
+            rider.status = updated.status;
+            rider.availability = updated.availability;
+          }
+          if (this.selectedRider?.id === rider.id) {
+            this.selectedRider = { ...rider };
+          }
+          this.showNotification(
+            `Rider ${rider.name} is now ${nextStatus === 'active' ? 'Active' : 'Inactive'}.`,
+            'success',
+            2000
+          );
+        },
+        error: err => {
+          const errors = err?.error?.errors as Record<string, string> | undefined;
+          if (errors && errors['vehicle_number']) {
+            this.http.put<ApiResponse<Rider>>(`${this.apiUrl}/${rider.id}`, buildToggleFormData(false))
+              .pipe(
+                timeout(15000),
+                takeUntil(this.destroy$),
+                finalize(() => this.togglingRiderIds.delete(rider.id))
+              )
+              .subscribe({
+                next: res => {
+                  const updated = this.unwrap<Rider>(res);
+                  if (updated && updated.id) {
+                    rider.status = updated.status;
+                    rider.availability = updated.availability;
+                  }
+                  this.showNotification(
+                    `Rider ${rider.name} is now ${nextStatus === 'active' ? 'Active' : 'Inactive'}.`,
+                    'success',
+                    2000
+                  );
+                },
+                error: err2 => {
+                  rider.status = prevStatus;
+                  rider.availability = prevAvail;
+                  this.showNotification(err2?.error?.message || 'Unable to update rider status.', 'error', 3000);
+                }
+              });
+            return;
+          }
+          this.togglingRiderIds.delete(rider.id);
+          rider.status = prevStatus;
+          rider.availability = prevAvail;
+          const errMsg = err?.error?.message || 'Unable to update rider status.';
+          this.showNotification(errMsg, 'error', 3000);
+        }
+      });
+  }
+
   normalizeStatus(status: string | null | undefined): RiderStatus {
     return (status || '').toLowerCase() === 'inactive' ? 'inactive' : 'active';
   }
@@ -830,5 +1034,17 @@ export class RidersComponent implements OnInit, OnDestroy {
 
   riderInitial(name: string): string {
     return (name || 'R').trim().charAt(0).toUpperCase();
+  }
+
+  onMobileKeydown(event: KeyboardEvent): void {
+    blockNonDigitKeydown(event);
+  }
+
+  onMobileInput(event: Event): void {
+    sanitizeDigitsInput(event, this.riderForm.get('mobile'), 10);
+  }
+
+  onVehicleNumberInput(event: Event): void {
+    sanitizeVehicleNumberInput(event, this.riderForm.get('vehicle_number'), 10);
   }
 }

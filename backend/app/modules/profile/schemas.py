@@ -1,10 +1,15 @@
 from typing import Dict, Any, Tuple, Optional
 from marshmallow import Schema, fields, validates, validates_schema, ValidationError
-from ...common.utils import format_marshmallow_errors
+from ...common.utils import (
+    format_marshmallow_errors,
+    validate_person_name,
+    validate_country_and_mobile
+)
 
 
 class UpdateProfileSchema(Schema):
     name = fields.String(allow_none=True, load_default=None)
+    country_code = fields.String(allow_none=True, load_default="+91")
     mobile = fields.String(allow_none=True, load_default=None)
     profile_image = fields.String(allow_none=True, load_default=None)
     remove_photo = fields.Boolean(allow_none=True, load_default=False)
@@ -12,16 +17,9 @@ class UpdateProfileSchema(Schema):
     @validates("name")
     def validate_name(self, value, **kwargs):
         if value is not None:
-            stripped = str(value or "").strip()
-            if not stripped or len(stripped) > 100:
-                raise ValidationError("Name is required and must be at most 100 characters.")
-
-    @validates("mobile")
-    def validate_mobile(self, value, **kwargs):
-        if value is not None:
-            stripped = str(value or "").strip()
-            if not stripped.isdigit() or len(stripped) != 10:
-                raise ValidationError("Mobile number must contain exactly 10 digits.")
+            valid, err = validate_person_name(value, "Name")
+            if not valid:
+                raise ValidationError(err)
 
 
 class ChangePasswordSchema(Schema):
@@ -38,6 +36,8 @@ class ChangePasswordSchema(Schema):
     def validate_new_password(self, value, **kwargs):
         if not value or len(value) < 8:
             raise ValidationError("New password must be at least 8 characters.")
+        if len(value) > 128:
+            raise ValidationError("New password cannot exceed 128 characters.")
 
     @validates_schema(skip_on_field_errors=True)
     def validate_passwords(self, data, **kwargs):
@@ -51,6 +51,7 @@ class ProfileSchema(Schema):
     id = fields.Integer(dump_only=True)
     name = fields.String(dump_only=True)
     email = fields.String(dump_only=True)
+    country_code = fields.String(dump_only=True)
     mobile = fields.String(dump_only=True)
     profile_image = fields.String(dump_only=True)
 
@@ -60,30 +61,40 @@ change_password_schema = ChangePasswordSchema()
 profile_schema = ProfileSchema()
 
 
-def validate_profile_payload(data: Dict[str, Any], current_name: str, current_mobile: str) -> Tuple[bool, Optional[str], Dict[str, Any]]:
+def validate_profile_payload(
+    data: Dict[str, Any],
+    current_name: str,
+    current_mobile: str,
+    current_country_code: str = "+91"
+) -> Tuple[bool, Optional[str], Dict[str, Any]]:
     if not isinstance(data, dict):
         return False, "A valid payload is required.", {}
 
     name = data.get("name")
     if name is not None:
+        valid_name, name_err = validate_person_name(name, "Name")
+        if not valid_name:
+            return False, name_err, {}
         name_val = str(name).strip()
-        if not name_val:
-            return False, "Name cannot be empty.", {}
-        if len(name_val) > 100:
-            return False, "Name must be at most 100 characters.", {}
     else:
         name_val = current_name
 
+    country_code_raw = data.get("country_code")
+    cc_val = str(country_code_raw or current_country_code or "+91").strip() or "+91"
+
     mobile = data.get("mobile")
     if mobile is not None:
-        mobile_val = str(mobile).strip()
-        if not mobile_val.isdigit() or len(mobile_val) != 10:
-            return False, "Mobile number must contain exactly 10 digits.", {}
+        valid_mob, mob_err, clean_cc, clean_mob = validate_country_and_mobile(cc_val, mobile)
+        if not valid_mob:
+            return False, mob_err, {}
+        cc_val = clean_cc
+        mobile_val = clean_mob
     else:
         mobile_val = current_mobile
 
     cleaned = {
         "name": name_val,
+        "country_code": cc_val,
         "mobile": mobile_val,
         "profile_image": data.get("profile_image"),
         "remove_photo": bool(data.get("remove_photo", False))

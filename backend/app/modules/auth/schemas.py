@@ -1,9 +1,14 @@
-import re
-from marshmallow import Schema, fields, validate, validates, ValidationError
-from ...common.utils import format_marshmallow_errors
+from marshmallow import Schema, fields, validates, validates_schema, ValidationError, INCLUDE
+from ...common.utils import (
+    format_marshmallow_errors,
+    validate_person_name,
+    validate_country_and_mobile
+)
 
 
 class RegisterSchema(Schema):
+    class Meta:
+        unknown = INCLUDE
     name = fields.String(
         required=True,
         error_messages={"required": "Name is required."}
@@ -15,24 +20,25 @@ class RegisterSchema(Schema):
             "invalid": "Please provide a valid email address."
         }
     )
+    country_code = fields.String(
+        required=False,
+        allow_none=True,
+        load_default="+91"
+    )
     mobile = fields.String(
         required=False,
         allow_none=True
     )
     password = fields.String(
         required=True,
-        error_messages={"required": "Password is req."}
+        error_messages={"required": "Password is required."}
     )
 
     @validates("name")
     def validate_name(self, value, **kwargs):
-        stripped = str(value or "").strip()
-        if not stripped:
-            raise ValidationError("Name is required.")
-        if len(stripped) < 2:
-            raise ValidationError("Name must contain at least 2 characters.")
-        if len(stripped) > 100:
-            raise ValidationError("Name cannot exceed 100 characters.")
+        valid, err = validate_person_name(value, "Name")
+        if not valid:
+            raise ValidationError(err)
 
     @validates("email")
     def validate_email_field(self, value, **kwargs):
@@ -42,22 +48,26 @@ class RegisterSchema(Schema):
         if len(stripped) > 120:
             raise ValidationError("Email cannot exceed 120 characters.")
 
-    @validates("mobile")
-    def validate_mobile(self, value, **kwargs):
-        if value is None:
-            return
-        stripped = str(value or "").strip()
-        if not stripped:
-            return
-        if not re.fullmatch(r"[0-9]{10}", stripped):
-            raise ValidationError("Mobile number must contain exactly 10 digits.")
-
     @validates("password")
     def validate_password(self, value, **kwargs):
         if not value:
-            raise ValidationError("Password is req.")
+            raise ValidationError("Password is required.")
         if len(value) < 8:
             raise ValidationError("Password must contain at least 8 characters.")
+        if len(value) > 128:
+            raise ValidationError("Password cannot exceed 128 characters.")
+
+    @validates_schema(skip_on_field_errors=True)
+    def validate_mobile_with_country(self, data, **kwargs):
+        mobile = str(data.get("mobile") or "").strip()
+        cc = str(data.get("country_code") or "+91").strip() or "+91"
+        data["country_code"] = cc
+        if mobile:
+            valid, err, clean_cc, clean_mob = validate_country_and_mobile(cc, mobile)
+            if not valid:
+                raise ValidationError(err, field_name="mobile")
+            data["country_code"] = clean_cc
+            data["mobile"] = clean_mob
 
 
 class LoginSchema(Schema):
@@ -88,6 +98,7 @@ class UserSchema(Schema):
     id = fields.Integer(dump_only=True)
     name = fields.String(dump_only=True)
     email = fields.String(dump_only=True)
+    country_code = fields.String(dump_only=True)
     mobile = fields.String(dump_only=True)
 
 

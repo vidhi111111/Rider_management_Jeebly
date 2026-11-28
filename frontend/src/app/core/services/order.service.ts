@@ -18,6 +18,7 @@ export interface OrderFilters {
 
 export interface CreateOrderPayload {
   customer_name: string;
+  country_code?: string;
   mobile?: string;
   pickup?: string;
   delivery?: string;
@@ -65,8 +66,12 @@ export class OrderService {
     return this.http.post(`${this.apiUrl}/orders`, order);
   }
 
-  getAvailableRiders(): Observable<any> {
-    return this.http.get(`${this.apiUrl}/riders/available`);
+  getAvailableRiders(search?: string): Observable<any> {
+    let params = new HttpParams();
+    if (search?.trim()) {
+      params = params.set('search', search.trim());
+    }
+    return this.http.get(`${this.apiUrl}/riders/available`, { params });
   }
 
   getRiders(): Observable<any> {

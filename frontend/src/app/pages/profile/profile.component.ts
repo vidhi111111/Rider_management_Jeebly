@@ -8,6 +8,14 @@ import {
 } from '@angular/forms';
 import { ProfileService } from '../../core/services/profile.service';
 import { LanguageService } from '../../core/services/language.service';
+import {
+  COUNTRY_OPTIONS,
+  CountryOption,
+  personNameValidator,
+  countryMobileGroupValidator,
+  blockNonDigitKeydown,
+  sanitizeDigitsInput
+} from '../../core/utils/validation.utils';
 
 @Component({
   selector: 'app-profile',
@@ -30,6 +38,7 @@ export class ProfileComponent implements OnInit {
 
   avatarPreview: string | null = null;
   isFieldsUpdated = false;
+  readonly countries: CountryOption[] = COUNTRY_OPTIONS;
 
   constructor(
     private fb: FormBuilder,
@@ -43,12 +52,17 @@ export class ProfileComponent implements OnInit {
     this.profileForm = this.fb.group({
       name: ['', [
         Validators.required,
-        Validators.maxLength(100)
+        Validators.minLength(2),
+        Validators.maxLength(128),
+        personNameValidator()
       ]],
+      country_code: ['+91', [Validators.required]],
       mobile: ['', [
         Validators.required,
-        Validators.pattern(/^[0-9]{10}$/)
+        Validators.pattern(/^[0-9]{1,10}$/)
       ]]
+    }, {
+      validators: countryMobileGroupValidator('country_code', 'mobile')
     });
 
     this.loadProfile();
@@ -62,8 +76,10 @@ export class ProfileComponent implements OnInit {
       next: (response: any) => {
         const user = response?.user ?? response?.data ?? response;
 
+        const savedCc = user?.country_code || localStorage.getItem('profile_country_code') || '+91';
         this.profileForm.patchValue({
           name: user?.name || '',
+          country_code: savedCc,
           mobile: user?.mobile || ''
         });
 
@@ -171,6 +187,13 @@ export class ProfileComponent implements OnInit {
 
     this.updatingProfile = true;
 
+    const selectedCc = String(this.profileForm.value.country_code || '+91').trim();
+    try {
+      localStorage.setItem('profile_country_code', selectedCc);
+    } catch {
+      // ignore
+    }
+
     const payload = {
       name: String(this.profileForm.value.name || '').trim(),
       mobile: String(this.profileForm.value.mobile || '').trim()
@@ -182,6 +205,7 @@ export class ProfileComponent implements OnInit {
           response?.user ?? response?.data ?? response;
 
         const updatedName = responseUser?.name || payload.name;
+        const updatedCountryCode = responseUser?.country_code || selectedCc;
         const updatedMobile =
           responseUser?.mobile || payload.mobile;
 
@@ -190,6 +214,7 @@ export class ProfileComponent implements OnInit {
 
         this.profileForm.patchValue({
           name: updatedName,
+          country_code: updatedCountryCode,
           mobile: updatedMobile
         });
 
@@ -260,5 +285,13 @@ export class ProfileComponent implements OnInit {
   clearMessages(): void {
     this.successMessage = '';
     this.errorMessage = '';
+  }
+
+  onMobileKeydown(event: KeyboardEvent): void {
+    blockNonDigitKeydown(event);
+  }
+
+  onMobileInput(event: Event): void {
+    sanitizeDigitsInput(event, this.profileForm.get('mobile'), 10);
   }
 }

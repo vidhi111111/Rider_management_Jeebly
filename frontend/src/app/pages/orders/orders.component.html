@@ -133,6 +133,7 @@
             name="orderSearch"
             type="search"
             class="custom-input with-icon"
+            maxlength="256"
             [placeholder]="langService.t('Search by order ID, customer name...')"
             [(ngModel)]="searchText"
             (ngModelChange)="onFilterChange()"
@@ -162,25 +163,92 @@
         </div>
       </div>
 
-      <!-- Rider Filter -->
+      <!-- Rider Filter (Searchable Assigned Rider Dropdown with Name & Mobile Number) -->
       <div class="filter-group">
-        <label for="riderFilter" class="filter-label">{{ langService.t("Assigned Rider") }}</label>
-        <div class="custom-select-wrap">
-          <select
-            id="riderFilter"
-            name="riderFilter"
-            class="custom-select"
-            [(ngModel)]="selectedRider"
-            (ngModelChange)="onFilterChange()"
+        <label for="riderFilterTrigger" class="filter-label">{{ langService.t("Assigned Rider") }}</label>
+        <div class="searchable-filter-rider-dropdown" (click)="$event.stopPropagation()">
+          <button
+            id="riderFilterTrigger"
+            type="button"
+            class="custom-select filter-rider-trigger"
+            (click)="toggleFilterRiderDropdown($event)"
+            [attr.aria-expanded]="showFilterRiderDropdown"
           >
-            <option value="">{{ langService.t("All Riders") }}</option>
-            <option *ngFor="let rider of allRiders" [value]="rider.id">
-              {{ rider.name }}
-            </option>
-          </select>
+            <span class="filter-rider-trigger-text">
+              {{ getSelectedFilterRiderLabel() }}
+            </span>
+          </button>
           <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
+
+          <!-- Searchable Assigned Rider Filter Panel -->
+          <div class="searchable-filter-rider-panel" *ngIf="showFilterRiderDropdown">
+            <div class="rider-search-input-wrap">
+              <svg class="rider-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="search"
+                class="rider-search-input"
+                maxlength="256"
+                [placeholder]="langService.t('Search rider by name or mobile...')"
+                [ngModel]="filterRiderSearchTerm"
+                (ngModelChange)="onFilterRiderSearchInput($event)"
+                autofocus
+              />
+            </div>
+
+            <!-- Option to reset to All Riders when a rider filter is currently selected -->
+            <button
+              *ngIf="selectedRider"
+              type="button"
+              class="rider-search-option unassign-option"
+              (click)="selectFilterRider('')"
+            >
+              <span>{{ langService.t("All Riders") }}</span>
+            </button>
+
+            <!-- Prompt before user starts typing -->
+            <div class="rider-search-state" *ngIf="!filterRiderSearchTerm.trim() && !isSearchingFilterRiders">
+              {{ langService.t("Type rider name or mobile number to search") }}
+            </div>
+
+            <!-- Loading State -->
+            <div class="rider-search-state" *ngIf="isSearchingFilterRiders">
+              {{ langService.t("Searching riders...") }}
+            </div>
+
+            <!-- Error State -->
+            <div class="rider-search-state text-danger" *ngIf="!isSearchingFilterRiders && filterRiderSearchError">
+              {{ filterRiderSearchError }}
+            </div>
+
+            <!-- No Results State -->
+            <div
+              class="rider-search-state"
+              *ngIf="!isSearchingFilterRiders && !filterRiderSearchError && filterRiderSearchTerm.trim() && filteredFilterRiders.length === 0"
+            >
+              {{ langService.t("No matching riders found") }}
+            </div>
+
+            <!-- Matching Rider Results (Actual Name + Mobile Number) -->
+            <div
+              class="rider-search-results"
+              *ngIf="!isSearchingFilterRiders && filterRiderSearchTerm.trim() && filteredFilterRiders.length > 0"
+            >
+              <button
+                type="button"
+                class="rider-search-option"
+                *ngFor="let rider of filteredFilterRiders; trackBy: trackByRiderId"
+                (click)="selectFilterRider(rider.id)"
+              >
+                <span class="rider-opt-name">{{ rider.name }}</span>
+                <span class="rider-opt-mobile">{{ (rider.countryCode || '+91') + ' ' + (rider.mobile || '') }}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -308,7 +376,7 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tiny-icon">
                     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
                   </svg>
-                  {{ order.mobile }}
+                  {{ (order.countryCode || '+91') + ' ' + order.mobile }}
                 </span>
               </div>
             </td>
@@ -337,7 +405,7 @@
               </div>
             </td>
 
-            <!-- Status Dropdown (Stylized Pill) -->
+            <!-- Status Dropdown (Stylized Pill; Completely Disabled/Locked when Delivered or Cancelled) -->
             <td class="status-cell">
               <div class="status-select-wrap">
                 <select
@@ -347,7 +415,8 @@
                   [ngClass]="statusClass(order.status)"
                   [disabled]="
                     isLoading ||
-                    updatingStatusOrderId === order.id
+                    updatingStatusOrderId === order.id ||
+                    isTerminalStatus(order.status)
                   "
                   [attr.aria-label]="'Status for order ' + order.id"
                 >
@@ -401,7 +470,7 @@
               </div>
             </td>
 
-            <!-- Action Buttons (View, Edit, Delete with Meaningful SVG Icons) -->
+            <!-- Action Buttons (View & Edit only; Delete Order removed) -->
             <td class="actions-cell">
               <div class="action-btn-group">
                 <!-- View Details Button -->
@@ -433,21 +502,6 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                  </svg>
-                </button>
-
-                <!-- Delete Button -->
-                <button
-                  type="button"
-                  class="action-icon-btn delete-btn"
-                  (click)="requestDeleteOrder(order)"
-                  [disabled]="deletingOrderId === order.id"
-                  data-tooltip="Delete Order"
-                  aria-label="Delete order"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                   </svg>
                 </button>
               </div>
@@ -482,9 +536,21 @@
       <p class="pagination-summary">
         Showing <strong>{{ startRecord }}</strong>–<strong>{{ endRecord }}</strong> of
         <strong>{{ totalRecords }}</strong> orders
+        <span class="page-indicator-text">
+          ({{ langService.t("Page") }} <strong>{{ currentPage }}</strong> {{ langService.t("of") }} <strong>{{ totalPages || 1 }}</strong>)
+        </span>
       </p>
 
       <div class="pagination-controls">
+        <button
+          type="button"
+          class="page-nav-btn first-btn"
+          [disabled]="currentPage === 1 || isLoading"
+          (click)="changePage(1)"
+        >
+          <span>{{ langService.t("First") }}</span>
+        </button>
+
         <button
           type="button"
           class="page-nav-btn prev-btn"
@@ -494,7 +560,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Prev</span>
+          <span>{{ langService.t("Previous") }}</span>
         </button>
 
         <button
@@ -511,13 +577,22 @@
         <button
           type="button"
           class="page-nav-btn next-btn"
-          [disabled]="currentPage >= totalPages || isLoading"
+          [disabled]="currentPage >= totalPages || totalPages <= 1 || isLoading"
           (click)="changePage(currentPage + 1)"
         >
           <span>{{ langService.t("Next") }}</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
+        </button>
+
+        <button
+          type="button"
+          class="page-nav-btn last-btn"
+          [disabled]="currentPage >= totalPages || totalPages <= 1 || isLoading"
+          (click)="changePage(totalPages)"
+        >
+          <span>{{ langService.t("Last") }}</span>
         </button>
       </div>
     </div>
@@ -564,7 +639,85 @@
 
     <!-- Drawer Body -->
     <div class="drawer-body">
-      <!-- 1. Customer Details Card (First Section) -->
+      <!-- 1. Top Order Summary Grid (Matches Reference Image: Order ID, Assigned Rider, Status, Created At) -->
+      <section class="drawer-card order-top-summary-card">
+        <div class="card-details-grid">
+          <div class="detail-row">
+            <span class="detail-label">{{ langService.t("Order ID") }}</span>
+            <strong class="detail-value">ORD-JB{{ selectedViewOrder.id }}</strong>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">{{ langService.t("Assigned Rider") }}</span>
+            <div class="rider-assigned-box">
+              <span class="rider-badge-dot" [class.active-dot]="!!selectedViewOrder.riderId"></span>
+              <strong class="detail-value">{{ (selectedViewOrder.riderId && selectedViewOrder.rider !== 'Unassigned') ? selectedViewOrder.rider : langService.t('Unassigned') }}</strong>
+            </div>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">{{ langService.t("Status") }}</span>
+            <div>
+              <span class="status-pill-badge" [ngClass]="statusClass(selectedViewOrder.status)">
+                {{ langService.t(selectedViewOrder.status) }}
+              </span>
+            </div>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">{{ langService.t("Created At") }}</span>
+            <strong class="detail-value">{{ selectedViewOrder.createdAt | date:'dd MMM yyyy, h:mm a' }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Order Lifecycle Tracking Journey (Real-time Tracking with Exact Cancellation Point) -->
+      <section class="lifecycle-section">
+        <div class="lifecycle-header-row">
+          <h3 class="section-title mb-0">
+            <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+            {{ langService.t("ORDER LIFECYCLE JOURNEY") }}
+          </h3>
+          <span class="realtime-tracking-tag">{{ langService.t("Real-time tracking") }}</span>
+        </div>
+
+        <div class="timeline-container">
+          <div
+            class="timeline-item"
+            *ngFor="let step of getLifecycleSteps(selectedViewOrder); let isLast = last"
+            [ngClass]="step.state"
+          >
+            <div class="timeline-marker">
+              <span class="timeline-dot">
+                <!-- Checkmark icon for completed step -->
+                <svg *ngIf="step.state === 'completed'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="timeline-step-icon">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+                <!-- Inner white dot for active step -->
+                <span *ngIf="step.state === 'active'" class="active-inner-dot"></span>
+                <!-- X icon for cancelled step -->
+                <svg *ngIf="step.state === 'cancelled'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="timeline-step-icon">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </span>
+              <span class="timeline-line" *ngIf="!isLast"></span>
+            </div>
+
+            <div class="timeline-content">
+              <div class="timeline-title-row">
+                <strong>{{ langService.t(step.title) }}</strong>
+                <span class="timeline-time" *ngIf="step.timestamp">
+                  {{ step.timestamp | date:'dd MMM, h:mm a' }}
+                </span>
+              </div>
+              <p class="timeline-desc" *ngIf="step.description">{{ step.description }}</p>
+              <span class="timeline-subtext" *ngIf="step.subtext">{{ step.subtext }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Customer Details Card -->
       <section class="drawer-card">
         <h3 class="section-title">
           <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -581,18 +734,24 @@
           <div class="detail-row">
             <span class="detail-label">Contact Number</span>
             <div class="detail-phone-val">
-              <span>{{ selectedViewOrder.mobile || '—' }}</span>
-              <a *ngIf="selectedViewOrder.mobile" [href]="'tel:' + selectedViewOrder.mobile" class="phone-call-btn" title="Call Customer">
+              <span>{{ selectedViewOrder.mobile ? ((selectedViewOrder.countryCode || '+91') + ' ' + selectedViewOrder.mobile) : '—' }}</span>
+              <a *ngIf="selectedViewOrder.mobile" [href]="'tel:' + (selectedViewOrder.countryCode || '+91') + selectedViewOrder.mobile" class="phone-call-btn" title="Call Customer">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
                 </svg>
               </a>
             </div>
           </div>
+          <div class="detail-row">
+            <span class="detail-label">Order Value</span>
+            <strong class="detail-value amount-text">
+              {{ selectedViewOrder.currency }} {{ selectedViewOrder.amount | number:'1.2-2' }}
+            </strong>
+          </div>
         </div>
       </section>
 
-      <!-- 2. Delivery Route & Locations Card (Second Section) -->
+      <!-- 4. Delivery Route & Locations Card -->
       <section class="drawer-card">
         <h3 class="section-title">
           <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -628,119 +787,6 @@
             <div class="point-info">
               <span class="point-badge red-badge">DELIVERY</span>
               <p class="point-text">{{ selectedViewOrder.delivery || 'Address not specified' }}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. Shipment & Rider Assignment (Third Section Part A) -->
-      <section class="drawer-card">
-        <h3 class="section-title">
-          <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-          </svg>
-          Shipment &amp; Rider Assignment
-        </h3>
-        <div class="card-details-grid">
-          <div class="detail-row">
-            <span class="detail-label">Order Value</span>
-            <strong class="detail-value amount-text">
-              {{ selectedViewOrder.currency }} {{ selectedViewOrder.amount | number:'1.2-2' }}
-            </strong>
-          </div>
-          <div class="detail-row">
-            <span class="detail-label">Assigned Rider</span>
-            <div class="rider-assigned-box">
-              <span class="rider-badge-dot" [class.active-dot]="!!selectedViewOrder.riderId"></span>
-              <strong class="detail-value">{{ selectedViewOrder.rider || 'Unassigned' }}</strong>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. Order Lifecycle Tracking Journey (Third Section Part B) -->
-      <section class="lifecycle-section">
-        <h3 class="section-title">
-          <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-          </svg>
-          {{ langService.t("Order Lifecycle Journey") }}
-        </h3>
-
-        <div class="timeline-container">
-          <!-- Step 1: Order Placed -->
-          <div class="timeline-item" [ngClass]="getTimelineStepState(selectedViewOrder, 'placed')">
-            <div class="timeline-marker">
-              <span class="timeline-dot"></span>
-              <span class="timeline-line"></span>
-            </div>
-            <div class="timeline-content">
-              <div class="timeline-title-row">
-                <strong>{{ langService.t("Order Placed") }}</strong>
-                <span class="timeline-time">{{ selectedViewOrder.createdAt | date:'hh:mm a' }}</span>
-              </div>
-              <p class="timeline-desc">{{ langService.t("Order registered in Jeebly dispatch system.") }}</p>
-            </div>
-          </div>
-
-          <!-- Step 2: Rider Assigned & Accepted -->
-          <div class="timeline-item" [ngClass]="getTimelineStepState(selectedViewOrder, 'accepted')">
-            <div class="timeline-marker">
-              <span class="timeline-dot"></span>
-              <span class="timeline-line"></span>
-            </div>
-            <div class="timeline-content">
-              <div class="timeline-title-row">
-                <strong>{{ langService.t("Accepted") }}</strong>
-                <span class="timeline-time" *ngIf="selectedViewOrder.riderId">Assigned</span>
-              </div>
-              <p class="timeline-desc">
-                {{ selectedViewOrder.riderId ? ('Assigned to ' + selectedViewOrder.rider) : 'Awaiting rider allocation' }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Step 3: Picked Up -->
-          <div class="timeline-item" [ngClass]="getTimelineStepState(selectedViewOrder, 'picked_up')">
-            <div class="timeline-marker">
-              <span class="timeline-dot"></span>
-              <span class="timeline-line"></span>
-            </div>
-            <div class="timeline-content">
-              <div class="timeline-title-row">
-                <strong>{{ langService.t("Picked Up") }}</strong>
-              </div>
-              <p class="timeline-desc">{{ langService.t("Package picked up from merchant or dispatch hub.") }}</p>
-            </div>
-          </div>
-
-          <!-- Step 5: Out for Delivery -->
-          <div class="timeline-item" [ngClass]="getTimelineStepState(selectedViewOrder, 'out_for_delivery')">
-            <div class="timeline-marker">
-              <span class="timeline-dot"></span>
-              <span class="timeline-line"></span>
-            </div>
-            <div class="timeline-content">
-              <div class="timeline-title-row">
-                <strong>{{ langService.t("Out for Delivery") }}</strong>
-              </div>
-              <p class="timeline-desc">Package in transit to customer delivery address.</p>
-            </div>
-          </div>
-
-          <!-- Step 6: Delivered -->
-          <div class="timeline-item" [ngClass]="getTimelineStepState(selectedViewOrder, 'delivered')">
-            <div class="timeline-marker">
-              <span class="timeline-dot"></span>
-            </div>
-            <div class="timeline-content">
-              <div class="timeline-title-row">
-                <strong>{{ langService.t("Delivered") }}</strong>
-              </div>
-              <p class="timeline-desc">
-                {{ selectedViewOrder.status === 'Delivered' ? langService.t("Package successfully handed over to customer.") : 'Final delivery confirmation pending.' }}
-              </p>
             </div>
           </div>
         </div>
@@ -813,38 +859,56 @@
             [(ngModel)]="newOrder.customer"
             #customerName="ngModel"
             required
-            maxlength="100"
+            minlength="2"
+            maxlength="128"
             placeholder="Enter full customer name"
           />
           <small
             class="text-danger mt-1 d-block"
             *ngIf="customerName.invalid && (customerName.dirty || customerName.touched)"
           >
-            Customer name is required (maximum 100 characters).
+            Customer name is required (2 to 128 characters).
           </small>
         </div>
 
-        <!-- Mobile Number -->
+        <!-- Mobile Number with Country Selector -->
         <div class="drawer-field-group mb-3">
           <label for="customerMobile" class="drawer-label">
             {{ langService.t("Mobile Number") }} <span class="required-asterisk">*</span>
           </label>
-          <input
-            id="customerMobile"
-            name="mobile"
-            type="tel"
-            class="custom-input"
-            [(ngModel)]="newOrder.mobile"
-            #customerMobile="ngModel"
-            required
-            maxlength="20"
-            placeholder="e.g. 0501234567 (10 digits)"
-          />
+          <div class="phone-input-row">
+            <select
+              id="orderCountryCode"
+              name="countryCode"
+              class="country-code-select"
+              [(ngModel)]="newOrder.countryCode"
+              aria-label="Country calling code"
+            >
+              <option *ngFor="let c of countries" [value]="c.code">
+                {{ langService.isArabic ? c.nameAr : c.name }}
+              </option>
+            </select>
+            <input
+              id="customerMobile"
+              name="mobile"
+              type="tel"
+              class="custom-input"
+              [(ngModel)]="newOrder.mobile"
+              #customerMobile="ngModel"
+              required
+              maxlength="10"
+              inputmode="numeric"
+              pattern="^[0-9]{1,10}$"
+              (keydown)="onMobileKeydown($event)"
+              (input)="onMobileInput($event)"
+              placeholder="Enter national mobile number (max 10 digits)"
+            />
+          </div>
           <small
             class="text-danger mt-1 d-block"
             *ngIf="customerMobile.invalid && (customerMobile.dirty || customerMobile.touched)"
           >
-            Valid customer contact number is required (10 digits).
+            Valid customer mobile number is required (digits only, max 10 national digits).
           </small>
         </div>
 
@@ -866,7 +930,7 @@
               [(ngModel)]="newOrder.pickup"
               #pickupAddress="ngModel"
               required
-              maxlength="255"
+              maxlength="256"
               placeholder="Enter pickup location or address"
             />
           </div>
@@ -874,7 +938,7 @@
             class="text-danger mt-1 d-block"
             *ngIf="pickupAddress.invalid && (pickupAddress.dirty || pickupAddress.touched)"
           >
-            Pickup address is required.
+            Pickup address is required (maximum 256 characters).
           </small>
         </div>
 
@@ -895,7 +959,7 @@
               [(ngModel)]="newOrder.delivery"
               #deliveryAddress="ngModel"
               required
-              maxlength="255"
+              maxlength="256"
               placeholder="Enter delivery destination or landmark"
             />
           </div>
@@ -903,7 +967,7 @@
             class="text-danger mt-1 d-block"
             *ngIf="deliveryAddress.invalid && (deliveryAddress.dirty || deliveryAddress.touched)"
           >
-            Delivery destination is required.
+            Delivery destination is required (maximum 256 characters).
           </small>
         </div>
 
@@ -965,7 +1029,7 @@
           [disabled]="isSaving"
           (click)="closeOrderModal()"
         >
-          Cancel
+          {{ langService.t("Cancel") }}
         </button>
 
         <button
@@ -974,7 +1038,7 @@
           [disabled]="isSaving || orderForm.invalid"
         >
           <span *ngIf="isSaving" class="spinner-border spinner-border-sm me-2"></span>
-          {{ isSaving ? (isEditMode ? 'Saving...' : 'Creating...') : (isEditMode ? 'Save Changes' : 'Create Order') }}
+          {{ isSaving ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? langService.t('Update') : langService.t('Create')) }}
         </button>
       </footer>
     </form>
@@ -1021,7 +1085,7 @@
         [disabled]="isSaving"
         (click)="cancelCreateOrder()"
       >
-        Go Back
+        {{ langService.t("No") }}
       </button>
 
       <button
@@ -1030,43 +1094,35 @@
         [disabled]="isSaving"
         (click)="confirmCreateOrder()"
       >
-        {{ isSaving ? 'Creating...' : 'Yes, Create Order' }}
+        {{ isSaving ? 'Creating...' : langService.t('Yes') }}
       </button>
     </div>
   </div>
 </div>
 
-<!-- Modal 4: Delete Confirmation Modal -->
+<!-- Modal 4: Cancel Order Confirmation Modal -->
 <div
-  *ngIf="showDeleteDialog"
+  *ngIf="showCancelOrderConfirmation"
   class="modal-backdrop-custom confirmation-backdrop"
-  (click)="cancelDeleteOrder()"
+  (click)="cancelOrderStatusConfirmation()"
 >
   <div
     class="order-modal confirm-modal"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="confirmDeleteOrderTitle"
+    aria-labelledby="confirmCancelOrderTitle"
     (click)="$event.stopPropagation()"
   >
     <div class="modal-heading">
-      <div class="modal-title-with-icon">
-        <div class="modal-header-icon red-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-          </svg>
-        </div>
-        <div>
-          <h2 id="confirmDeleteOrderTitle">Delete Order Confirmation</h2>
-          <p>This action is irreversible and permanently removes the record.</p>
-        </div>
+      <div>
+        <h2 id="confirmCancelOrderTitle">Cancel Order</h2>
+        <p>Please confirm order cancellation.</p>
       </div>
       <button
         type="button"
         class="modal-close"
-        [disabled]="deletingOrderId !== null"
-        (click)="cancelDeleteOrder()"
+        [disabled]="updatingStatusOrderId !== null"
+        (click)="cancelOrderStatusConfirmation()"
         aria-label="Close"
       >
         &times;
@@ -1074,10 +1130,8 @@
     </div>
 
     <div class="modal-body-custom">
-      <p class="mb-0" *ngIf="deletingOrder">
-        Are you sure you want to permanently delete order
-        <strong>#ORD-JB{{ deletingOrder.id }}</strong> for customer
-        <strong>{{ deletingOrder.customer }}</strong>?
+      <p class="mb-0" *ngIf="pendingCancelOrder">
+        Are you sure you want to cancel order <strong>ORD-JB{{ pendingCancelOrder.id }}</strong>?
       </p>
     </div>
 
@@ -1085,19 +1139,19 @@
       <button
         type="button"
         class="btn-modal-secondary"
-        [disabled]="deletingOrderId !== null"
-        (click)="cancelDeleteOrder()"
+        [disabled]="updatingStatusOrderId !== null"
+        (click)="cancelOrderStatusConfirmation()"
       >
-        Cancel
+        {{ langService.t("No") }}
       </button>
 
       <button
         type="button"
-        class="btn-modal-danger"
-        [disabled]="deletingOrderId !== null"
-        (click)="confirmDeleteOrder()"
+        class="btn-modal-primary"
+        [disabled]="updatingStatusOrderId !== null"
+        (click)="confirmCancelOrderStatus()"
       >
-        {{ deletingOrderId !== null ? 'Deleting...' : 'Delete Permanently' }}
+        {{ updatingStatusOrderId !== null ? 'Cancelling...' : langService.t('Yes') }}
       </button>
     </div>
   </div>

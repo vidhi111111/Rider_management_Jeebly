@@ -80,6 +80,7 @@
               name="riderSearch"
               type="search"
               class="custom-input with-icon"
+              maxlength="256"
               [placeholder]="langService.t('Search by name, mobile, email...')"
               [value]="search"
               (input)="onSearch($any($event.target).value)"
@@ -194,8 +195,8 @@
               [value]="sortOrder"
               (change)="onSortOrderChange($any($event.target).value)"
             >
-              <option value="asc">{{ langService.t("Ascending (A-Z, 1-9)") }}</option>
-              <option value="desc">{{ langService.t("Descending (Z-A, 9-1)") }}</option>
+              <option value="asc">{{ langService.t("Ascending (A-Z)") }}</option>
+              <option value="desc">{{ langService.t("Descending (Z-A)") }}</option>
             </select>
             <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <polyline points="6 9 12 15 18 9"></polyline>
@@ -222,6 +223,7 @@
               <th>{{ langService.t("Mobile") }}</th>
               <th>{{ langService.t("Email") }}</th>
               <th>{{ langService.t("Vehicle") }}</th>
+              <th>{{ langService.t("Vehicle Number") }}</th>
               <th>{{ langService.t("Status") }}</th>
               <th>{{ langService.t("Availability") }}</th>
               <th>{{ langService.t("Date") }}</th>
@@ -254,16 +256,30 @@
                 </div>
               </td>
 
-              <td>{{ rider.mobile }}</td>
+              <td>{{ (rider.country_code || '+91') + ' ' + rider.mobile }}</td>
               <td>{{ rider.email }}</td>
               <td>{{ rider.vehicle }}</td>
+              <td>{{ rider.vehicle_number || '—' }}</td>
 
               <td>
-                <span
-                  class="status-badge"
-                  [ngClass]="statusClass(rider.status)">
-                  {{ langService.t(statusLabel(rider.status)) }}
-                </span>
+                <div class="status-toggle-cell">
+                  <button
+                    type="button"
+                    class="status-toggle-switch"
+                    [class.is-active]="normalizeStatus(rider.status) === 'active'"
+                    [disabled]="togglingRiderIds.has(rider.id)"
+                    (click)="toggleRiderStatus(rider)"
+                    [attr.aria-label]="'Toggle status for ' + rider.name"
+                    [attr.title]="normalizeStatus(rider.status) === 'active' ? 'Click to set Inactive' : 'Click to set Active'"
+                  >
+                    <span class="toggle-thumb"></span>
+                  </button>
+                  <span
+                    class="status-badge"
+                    [ngClass]="statusClass(rider.status)">
+                    {{ langService.t(statusLabel(rider.status)) }}
+                  </span>
+                </div>
               </td>
 
               <td>
@@ -327,7 +343,7 @@
             </tr>
 
           <tr *ngIf="!isLoading && riders.length === 0">
-            <td colspan="9" class="empty-state">
+            <td colspan="10" class="empty-state">
               No riders found. Try changing the search or filters, or add a new rider.
             </td>
           </tr>
@@ -339,6 +355,9 @@
       <span>
         Showing {{ firstRecord }}–{{ lastRecord }} of {{ totalRecords }}
         {{ totalRecords === 1 ? 'rider' : 'riders' }}
+        <span class="page-indicator-text">
+          ({{ langService.t('Page') }} <strong>{{ currentPage }}</strong> {{ langService.t('of') }} <strong>{{ totalPages || 1 }}</strong>)
+        </span>
       </span>
 
       <div class="pagination-buttons">
@@ -346,8 +365,16 @@
           type="button"
           class="btn-outline"
           [disabled]="currentPage <= 1 || isLoading"
+          (click)="firstPage()">
+          {{ langService.t('First') }}
+        </button>
+
+        <button
+          type="button"
+          class="btn-outline"
+          [disabled]="currentPage <= 1 || isLoading"
           (click)="previousPage()">
-          Previous
+          {{ langService.t('Previous') }}
         </button>
 
         <button
@@ -363,9 +390,17 @@
         <button
           type="button"
           class="btn-outline"
-          [disabled]="currentPage >= totalPages || isLoading"
+          [disabled]="currentPage >= totalPages || totalPages <= 1 || isLoading"
           (click)="nextPage()">
-          Next
+          {{ langService.t('Next') }}
+        </button>
+
+        <button
+          type="button"
+          class="btn-outline"
+          [disabled]="currentPage >= totalPages || totalPages <= 1 || isLoading"
+          (click)="lastPage()">
+          {{ langService.t('Last') }}
         </button>
       </div>
     </footer>
@@ -434,6 +469,7 @@
             id="riderName"
             type="text"
             formControlName="name"
+            maxlength="128"
             placeholder="Enter full name"
             autocomplete="name"
             [class.invalid]="f['name'].touched && f['name'].invalid">
@@ -453,27 +489,47 @@
           <small
             class="field-error"
             *ngIf="f['name'].touched && f['name'].hasError('maxlength')">
-            Name cannot exceed 100 characters.
+            Name cannot exceed 128 characters.
+          </small>
+
+          <small
+            class="field-error"
+            *ngIf="f['name'].touched && f['name'].hasError('invalidNameChars')">
+            Name contains invalid characters. Use letters and spaces only.
           </small>
         </div>
 
         <div class="form-field">
           <label for="riderMobile">{{ langService.t("Mobile Number") }} <span class="required-asterisk">*</span></label>
 
-          <input
-            id="riderMobile"
-            type="tel"
-            formControlName="mobile"
-            placeholder="Enter 10-digit mobile"
-            inputmode="numeric"
-            maxlength="10"
-            autocomplete="tel"
-            [class.invalid]="f['mobile'].touched && f['mobile'].invalid">
+          <div class="phone-input-row">
+            <select
+              id="riderCountryCode"
+              formControlName="country_code"
+              class="country-code-select"
+              aria-label="Country calling code"
+            >
+              <option *ngFor="let c of countries" [value]="c.code">
+                {{ langService.isArabic ? c.nameAr : c.name }}
+              </option>
+            </select>
+            <input
+              id="riderMobile"
+              type="tel"
+              formControlName="mobile"
+              placeholder="Enter national mobile (max 10 digits)"
+              inputmode="numeric"
+              maxlength="10"
+              autocomplete="tel"
+              (keydown)="onMobileKeydown($event)"
+              (input)="onMobileInput($event)"
+              [class.invalid]="f['mobile'].touched && f['mobile'].invalid">
+          </div>
 
           <small
             class="field-error"
             *ngIf="f['mobile'].touched && f['mobile'].invalid">
-            Enter exactly 10 digits.
+            {{ f['mobile'].getError('countryMobile') || 'Enter a valid national mobile number (max 10 digits).' }}
           </small>
         </div>
 
@@ -506,28 +562,38 @@
         </div>
 
         <div class="form-field">
-          <label for="riderStatus">Status <span class="required-asterisk">*</span></label>
+          <label for="riderVehicleNumber">{{ langService.t("Vehicle Number") }} <span class="required-asterisk">*</span></label>
 
-          <select id="riderStatus" formControlName="status">
-            <option *ngFor="let item of statuses" [value]="item.value">
-              {{ item.label }}
-            </option>
-          </select>
+          <input
+            id="riderVehicleNumber"
+            type="text"
+            formControlName="vehicle_number"
+            maxlength="10"
+            style="text-transform: uppercase"
+            (input)="onVehicleNumberInput($event)"
+            [placeholder]="langService.t('e.g., UP16AB1234')"
+            [class.invalid]="f['vehicle_number'].touched && f['vehicle_number'].invalid">
+
+          <small
+            class="field-error"
+            *ngIf="f['vehicle_number'].touched && f['vehicle_number'].hasError('required')">
+            {{ langService.t("Vehicle number is required.") }}
+          </small>
+
+          <small
+            class="field-error"
+            *ngIf="f['vehicle_number'].touched && !f['vehicle_number'].hasError('required') && f['vehicle_number'].invalid">
+            {{ langService.t("Please enter a valid vehicle registration number (e.g., UP16AB1234).") }}
+          </small>
         </div>
 
         <div class="form-field">
-          <label for="riderAvailability">{{ langService.t("Availability") }} <span class="required-asterisk">*</span></label>
+          <label for="riderStatus">{{ langService.t("Status") }} <span class="required-asterisk">*</span></label>
 
-          <select
-            id="riderAvailability"
-            formControlName="availability">
-            <ng-container *ngIf="riderForm.get('status')?.value === 'inactive'; else activeModalOptions">
-              <option value="unavailable">{{ langService.t("Unavailable") }}</option>
-            </ng-container>
-            <ng-template #activeModalOptions>
-              <option value="available">{{ langService.t("Available") }}</option>
-              <option value="busy">{{ langService.t("Busy") }}</option>
-            </ng-template>
+          <select id="riderStatus" formControlName="status">
+            <option *ngFor="let item of statuses" [value]="item.value">
+              {{ langService.t(item.label) }}
+            </option>
           </select>
         </div>
 
@@ -603,8 +669,8 @@
           {{ isSaving
             ? 'Saving…'
             : editingRiderId !== null
-              ? 'Update Rider'
-              : 'Create Rider' }}
+              ? langService.t('Update')
+              : langService.t('Create') }}
         </button>
       </footer>
     </form>
@@ -663,7 +729,7 @@
 
       <div>
         <span>Mobile</span>
-        <strong>{{ selectedRider.mobile }}</strong>
+        <strong>{{ (selectedRider.country_code || '+91') + ' ' + selectedRider.mobile }}</strong>
       </div>
 
       <div>
@@ -674,6 +740,11 @@
       <div>
         <span>Vehicle</span>
         <strong>{{ selectedRider.vehicle }}</strong>
+      </div>
+
+      <div>
+        <span>{{ langService.t("Vehicle Number") }}</span>
+        <strong>{{ selectedRider.vehicle_number || '—' }}</strong>
       </div>
 
       <div>
@@ -757,7 +828,7 @@
         class="btn-outline"
         [disabled]="isDeleting"
         (click)="cancelDeleteRider()">
-        {{ langService.t("Cancel") }}
+        {{ langService.t("No") }}
       </button>
 
       <button
@@ -765,7 +836,7 @@
         class="btn-danger"
         [disabled]="isDeleting"
         (click)="confirmDeleteRider()">
-        {{ isDeleting ? 'Deleting…' : 'Delete Rider' }}
+        {{ isDeleting ? 'Deleting…' : langService.t('Yes') }}
       </button>
     </footer>
   </section>

@@ -18,17 +18,17 @@
 
       <!-- Brand Logo - switches to compact logo when collapsed -->
       <div class="brand">
-        <a routerLink="/dashboard" class="brand-link" title="Jeebly Dashboard">
+        <a routerLink="/dashboard" class="brand-link" title="Jeebly ORMS Dashboard">
           <img
             *ngIf="!isSidebarCollapsed"
             src="assets/images/jeebly-logo.png"
-            alt="Jeebly"
+            alt="Jeebly ORMS"
             class="brand-logo full-logo"
             loading="eager" />
           <img
             *ngIf="isSidebarCollapsed"
             src="assets/images/favicon.png"
-            alt="Jeebly"
+            alt="Jeebly ORMS"
             class="brand-logo compact-logo"
             loading="eager" />
         </a>
@@ -92,7 +92,7 @@
             </div>
             <div class="dropdown-user-meta">
               <strong>{{ currentUser?.name || 'User' }}</strong>
-              <small>{{ currentUser?.email || 'Jeebly Portal' }}</small>
+              <small>{{ currentUser?.email || 'Jeebly ORMS' }}</small>
             </div>
           </div>
 
@@ -147,7 +147,7 @@
             </span>
             <span class="dropdown-label">
               <strong>{{ langService.t('logout') }}</strong>
-              <small>{{ langService.t('Log out of Jeebly Portal') }}</small>
+              <small>{{ langService.t('Log out of Jeebly ORMS') }}</small>
             </span>
           </button>
         </div>

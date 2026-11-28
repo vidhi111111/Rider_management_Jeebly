@@ -75,7 +75,7 @@ class RiderService:
             current_app.logger.exception("Unable to retrieve riders.")
             return False, "Unable to retrieve riders.", None, 500
 
-    def get_available_riders(self) -> Tuple[bool, str, Any, int]:
+    def get_available_riders(self, search: str = "") -> Tuple[bool, str, Any, int]:
         try:
             rider_list = self.rider_repo.get_all(order_by_name=True)
             for rider in rider_list:
@@ -89,6 +89,16 @@ class RiderService:
                     "inactive", "absent", "scheduled_break", "on_order"
                 }
             ]
+
+            clean_search = str(search or "").strip().lower()
+            if clean_search:
+                eligible = [
+                    r for r in eligible
+                    if clean_search in (r.name or "").lower()
+                    or clean_search in (r.mobile or "").lower()
+                    or clean_search in f"{getattr(r, 'country_code', '+91') or '+91'} {r.mobile or ''}".lower()
+                    or clean_search in f"{getattr(r, 'country_code', '+91') or '+91'}{r.mobile or ''}".lower()
+                ]
 
             return True, "Available riders retrieved successfully.", {
                 "riders": [serialize_rider(r) for r in eligible]
@@ -151,9 +161,14 @@ class RiderService:
                 return False, image_error, None, 400
 
         rider.name = values["name"]
+        rider.country_code = values.get("country_code", getattr(rider, "country_code", "+91") or "+91")
         rider.mobile = values["mobile"]
         rider.email = values["email"]
         rider.vehicle = values["vehicle"]
+        if "vehicle_number" in values and values["vehicle_number"]:
+            rider.vehicle_number = values["vehicle_number"]
+        elif "vehicle_number" in values and values["vehicle_number"] == "":
+            rider.vehicle_number = None
         rider.status = values["status"]
         if rider.status == "inactive":
             rider.availability = "unavailable"

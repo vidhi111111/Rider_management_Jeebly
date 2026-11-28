@@ -26,19 +26,28 @@
       <div class="form-grid">
         <div class="form-field">
           <label for="name">{{ langService.t('Full Name') }} <span class="required-asterisk">*</span></label>
-          <input id="name" type="text" formControlName="name"
+          <input id="name" type="text" formControlName="name" maxlength="128"
                  [placeholder]="langService.t('Enter rider name')">
           <small *ngIf="f.name.touched && f.name.invalid">
-            Enter a name with at least 2 characters.
+            Enter a valid name (2–128 characters, letters and spaces only).
           </small>
         </div>
 
         <div class="form-field">
           <label for="mobile">{{ langService.t('Mobile Number') }} <span class="required-asterisk">*</span></label>
-          <input id="mobile" type="tel" formControlName="mobile"
-                 [placeholder]="langService.t('Enter mobile number')">
+          <div class="phone-input-row">
+            <select id="riderFormCountryCode" formControlName="country_code" class="country-code-select" aria-label="Country calling code">
+              <option *ngFor="let c of countries" [value]="c.code">
+                {{ langService.isArabic ? c.nameAr : c.name }}
+              </option>
+            </select>
+            <input id="mobile" type="tel" formControlName="mobile" maxlength="10" inputmode="numeric"
+                   (keydown)="onMobileKeydown($event)"
+                   (input)="onMobileInput($event)"
+                   [placeholder]="langService.t('Enter mobile number')">
+          </div>
           <small *ngIf="f.mobile.touched && f.mobile.invalid">
-            Enter a valid 10–15 digit mobile number.
+            {{ f.mobile.getError('countryMobile') || 'Enter a valid national mobile number (max 10 digits).' }}
           </small>
         </div>
 
@@ -62,23 +71,24 @@
         </div>
 
         <div class="form-field">
+          <label for="vehicle_number">{{ langService.t('Vehicle Number') }} <span class="required-asterisk">*</span></label>
+          <input id="vehicle_number" type="text" formControlName="vehicle_number" maxlength="10"
+                 style="text-transform: uppercase"
+                 (input)="onVehicleNumberInput($event)"
+                 [placeholder]="langService.t('e.g., UP16AB1234')">
+          <small *ngIf="f.vehicle_number.touched && f.vehicle_number.hasError('required')">
+            {{ langService.t('Vehicle number is required.') }}
+          </small>
+          <small *ngIf="f.vehicle_number.touched && !f.vehicle_number.hasError('required') && f.vehicle_number.invalid">
+            {{ langService.t('Please enter a valid vehicle registration number (e.g., UP16AB1234).') }}
+          </small>
+        </div>
+
+        <div class="form-field">
           <label for="status">{{ langService.t('Status') }} <span class="required-asterisk">*</span></label>
           <select id="status" formControlName="status">
             <option value="Active">{{ langService.t('Active') }}</option>
             <option value="Inactive">{{ langService.t('Inactive') }}</option>
-          </select>
-        </div>
-
-        <div class="form-field">
-          <label for="availability">{{ langService.t('Availability') }} <span class="required-asterisk">*</span></label>
-          <select id="availability" formControlName="availability">
-            <ng-container *ngIf="riderForm.get('status')?.value === 'Inactive'; else activeAvailOptions">
-              <option value="Unavailable">{{ langService.t('Unavailable') }}</option>
-            </ng-container>
-            <ng-template #activeAvailOptions>
-              <option value="Available">{{ langService.t('Available') }}</option>
-              <option value="Busy">{{ langService.t('Busy') }}</option>
-            </ng-template>
           </select>
         </div>
 
@@ -94,7 +104,7 @@
         </button>
         <button type="submit" class="btn-save"
                 [disabled]="isSaving || riderForm.invalid">
-          {{ isSaving ? langService.t('Saving...') : (isEditMode ? langService.t('Update Rider') : langService.t('Create Rider')) }}
+          {{ isSaving ? langService.t('Saving...') : (isEditMode ? langService.t('Update') : langService.t('Create')) }}
         </button>
       </div>
     </form>

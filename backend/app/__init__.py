@@ -137,7 +137,7 @@ def create_app(config_class=None) -> Flask:
 
     from .models import User, Rider, Order
 
-    # Auto-migration safety check: ensure profile_image columns exist on user and rider tables
+    # DB tables me naye columns (profile_image, country_code, vehicle_number, etc.) auto-migrate karne ke liye safety check
     with app.app_context():
         try:
             from sqlalchemy import inspect, text
@@ -148,12 +148,31 @@ def create_app(config_class=None) -> Flask:
                 if "profile_image" not in user_cols:
                     db.session.execute(text('ALTER TABLE "user" ADD COLUMN profile_image TEXT;'))
                     db.session.commit()
+                if "country_code" not in user_cols:
+                    db.session.execute(text("ALTER TABLE \"user\" ADD COLUMN country_code VARCHAR(10) NOT NULL DEFAULT '+91';"))
+                    db.session.commit()
+                try:
+                    db.session.execute(text('ALTER TABLE "user" ALTER COLUMN name TYPE VARCHAR(128);'))
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
             if "rider" in table_names:
                 rider_cols = [c["name"] for c in inspector.get_columns("rider")]
                 if "profile_image" not in rider_cols:
                     db.session.execute(text('ALTER TABLE "rider" ADD COLUMN profile_image TEXT;'))
                     db.session.commit()
-                # Ensure inactive riders are marked unavailable, and active riders default to available
+                if "country_code" not in rider_cols:
+                    db.session.execute(text("ALTER TABLE \"rider\" ADD COLUMN country_code VARCHAR(10) NOT NULL DEFAULT '+91';"))
+                    db.session.commit()
+                if "vehicle_number" not in rider_cols:
+                    db.session.execute(text('ALTER TABLE "rider" ADD COLUMN vehicle_number VARCHAR(50);'))
+                    db.session.commit()
+                try:
+                    db.session.execute(text('ALTER TABLE "rider" ALTER COLUMN name TYPE VARCHAR(128);'))
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                # Inactive riders ko unavailable aur active riders ko default available set kar rahe hain
                 db.session.execute(text("UPDATE \"rider\" SET availability = 'unavailable' WHERE LOWER(status) = 'inactive';"))
                 db.session.execute(text("UPDATE \"rider\" SET availability = 'available' WHERE LOWER(status) != 'inactive' AND (availability IS NULL OR LOWER(availability) = 'unavailable');"))
                 db.session.commit()
@@ -162,6 +181,25 @@ def create_app(config_class=None) -> Flask:
                 if "item" not in order_cols:
                     db.session.execute(text('ALTER TABLE "order" ADD COLUMN item VARCHAR(150);'))
                     db.session.commit()
+                if "country_code" not in order_cols:
+                    db.session.execute(text("ALTER TABLE \"order\" ADD COLUMN country_code VARCHAR(10) NOT NULL DEFAULT '+91';"))
+                    db.session.commit()
+                if "cancelled_at_status" not in order_cols:
+                    db.session.execute(text('ALTER TABLE "order" ADD COLUMN cancelled_at_status VARCHAR(30);'))
+                    db.session.commit()
+                if "updated_at" not in order_cols:
+                    db.session.execute(text('ALTER TABLE "order" ADD COLUMN updated_at TIMESTAMP;'))
+                    db.session.commit()
+                try:
+                    db.session.execute(text('ALTER TABLE "order" ALTER COLUMN customer_name TYPE VARCHAR(128);'))
+                    db.session.execute(text('ALTER TABLE "order" ALTER COLUMN pickup TYPE VARCHAR(256);'))
+                    db.session.execute(text('ALTER TABLE "order" ALTER COLUMN delivery TYPE VARCHAR(256);'))
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                # Purane 'pending' orders ko 'created' status me update kar dete hain
+                db.session.execute(text("UPDATE \"order\" SET status = 'created' WHERE LOWER(status) = 'pending';"))
+                db.session.commit()
         except Exception:
             app.logger.warning("Auto-migration schema check skipped or encountered non-critical error.")
 

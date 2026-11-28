@@ -9,9 +9,11 @@ export type RiderAvailability = 'available' | 'busy' | 'unavailable';
 export interface Rider {
   id: number;
   name: string;
+  country_code?: string;
   mobile: string;
   email: string;
   vehicle: string;
+  vehicle_number?: string;
   status: RiderStatus | string;
   availability: RiderAvailability | string;
   date: string;

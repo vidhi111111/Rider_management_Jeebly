@@ -24,9 +24,9 @@ SWAGGER_CONFIG = {
 SWAGGER_TEMPLATE = {
     "swagger": "2.0",
     "info": {
-        "title": "Jeebly Rider Management API",
+        "title": "Jeebly ORMS API",
         "description": (
-            "API documentation for the Rider Management System,"
+            "API documentation for Jeebly ORMS (Order & Rider Management System),"
             " featuring authentication, dashboard metrics, rider "
             "fleet management, order dispatch, and user profile management."
         ),

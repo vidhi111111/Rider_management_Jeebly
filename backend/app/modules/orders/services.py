@@ -101,19 +101,25 @@ class OrderService:
             for o in orders:
                 rider = o.rider
                 created_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+                raw_status = str(o.status or "").strip().lower()
+                display_status = "Created" if raw_status in ("pending", "created", "") else raw_status.replace("_", " ").title()
+                cust_cc = getattr(o, "country_code", "+91") or "+91"
+                cust_mobile = f"{cust_cc} {o.mobile}" if o.mobile else ""
+                rider_cc = (getattr(rider, "country_code", "+91") or "+91") if rider else ""
+                rider_mobile = f"{rider_cc} {rider.mobile}" if rider and rider.mobile else "N/A"
                 rows.append([
                     f"ORD-JB{o.id}",
                     o.customer_name or "",
-                    o.mobile or "",
+                    cust_mobile,
                     o.pickup or "",
                     o.delivery or "",
                     float(o.amount) if o.amount is not None else 0.0,
                     o.currency or "AED",
-                    (o.status or "").replace("_", " ").title(),
+                    display_status,
                     created_str,
                     f"RIDER-{rider.id}" if rider else "N/A",
                     rider.name if rider else "Unassigned",
-                    rider.mobile if rider and rider.mobile else "N/A",
+                    rider_mobile,
                     rider.email if rider and rider.email else "N/A",
                     rider.vehicle if rider and rider.vehicle else "N/A",
                     rider.status.title() if rider and rider.status else "N/A",
@@ -168,6 +174,7 @@ class OrderService:
                 return False, err_msg, None, 400
 
             order.customer_name = values["customer_name"]
+            order.country_code = values.get("country_code", getattr(order, "country_code", "+91") or "+91")
             order.mobile = values["mobile"]
             order.pickup = values["pickup"]
             order.delivery = values["delivery"]
@@ -189,27 +196,31 @@ class OrderService:
                 return False, "Order not found.", None, 404
 
             clean_status = str(new_status or "").strip().lower()
+            if clean_status == "pending":
+                clean_status = "created"
+
             if clean_status not in ORDER_STATUSES:
                 return False, "Invalid order status.", None, 400
 
             current_status = str(order.status or "").strip().lower()
+            if current_status == "pending" or not current_status:
+                current_status = "created"
+
             if current_status in TERMINAL_STATUSES:
                 return False, "Delivered or cancelled orders cannot be changed.", None, 409
 
             if clean_status == "accepted" and order.rider_id is None:
                 return False, "An order cannot move to Accepted status without an assigned rider.", None, 400
 
-            if clean_status == "cancelled":
-                if current_status != "pending":
-                    return False, "Orders can only be cancelled while in Pending status.", None, 400
-                if order.rider_id is not None:
-                    return False, "An order cannot be cancelled once a rider has been assigned.", None, 400
-
             allowed = ALLOWED_STATUS_TRANSITIONS.get(current_status, set())
             if clean_status not in allowed:
                 return False, f"Invalid status transition from {current_status} to {clean_status}. Status must progress sequentially.", None, 409
 
+            from datetime import datetime, timezone
+            if clean_status == "cancelled":
+                order.cancelled_at_status = current_status
             order.status = clean_status
+            order.updated_at = datetime.now(timezone.utc)
             self.order_repo.flush()
 
             if order.rider:
@@ -230,19 +241,22 @@ class OrderService:
                 return False, "Order not found.", None, 404
 
             order_status = str(order.status or "").strip().lower()
+            if order_status == "pending" or not order_status:
+                order_status = "created"
+
             if order_status in TERMINAL_STATUSES:
                 return False, "Cannot assign a rider to a completed or cancelled order.", None, 409
 
             previous_rider = order.rider
 
             if requested_rider_id is None or str(requested_rider_id).strip() in ("", "0", "null", "none"):
-                if order_status not in {"pending", "accepted"}:
+                if order_status not in {"created", "pending", "accepted"}:
                     return False, "Cannot unassign rider once order preparation or delivery has started.", None, 409
 
                 order.rider_id = None
                 order.rider = None
                 if order_status == "accepted":
-                    order.status = "pending"
+                    order.status = "created"
                 current_rider = None
             else:
                 try:
@@ -273,8 +287,8 @@ class OrderService:
                 order.rider = rider
                 current_rider = rider
 
-                # Automatically advance pending -> accepted upon rider assignment
-                if str(order.status or "").strip().lower() == "pending":
+                # Rider assign hote hi order status ko Created se Accepted par move kar dete hain
+                if str(order.status or "").strip().lower() in ("created", "pending", ""):
                     order.status = "accepted"
 
                 rider.availability = "busy"
@@ -296,22 +310,4 @@ class OrderService:
             return False, "Unable to assign rider.", None, 500
 
     def delete_order(self, order_id: int) -> Tuple[bool, str, Any, int]:
-        try:
-            order = self.order_repo.get_by_id(order_id)
-            if order is None:
-                return False, "Order not found.", None, 404
-
-            assigned_rider = order.rider
-            self.order_repo.delete(order)
-            self.order_repo.flush()
-
-            if assigned_rider:
-                refresh_rider_availability(assigned_rider)
-
-            self.order_repo.commit()
-            return True, "Order deleted successfully.", {"id": order_id}, 200
-
-        except SQLAlchemyError:
-            self.order_repo.rollback()
-            current_app.logger.exception("Unable to delete order.")
-            return False, "Unable to delete order. Check database constraints.", None, 500
+        return False, "Order deletion is disabled in Jeebly ORMS. Orders cannot be deleted through the application.", None, 403

@@ -47,7 +47,8 @@ class RiderController:
         return success_response(message, data, status_code)
 
     def get_available_riders(self):
-        success, message, data, status_code = self.rider_service.get_available_riders()
+        search = request.args.get("search", "").strip()
+        success, message, data, status_code = self.rider_service.get_available_riders(search=search)
         if not success:
             return error_response(message, status_code)
         return success_response(message, data, status_code)
@@ -87,7 +88,8 @@ class RiderController:
         if not isinstance(data, dict):
             return error_response("A valid JSON or form body is required.", 400)
 
-        errors, values = validate_rider_data(data)
+        existing_rider = self.rider_service.rider_repo.get_by_id(rider_id)
+        errors, values = validate_rider_data(data, is_update=True, existing_rider=existing_rider)
         if errors:
             return jsonify({
                 "success": False,

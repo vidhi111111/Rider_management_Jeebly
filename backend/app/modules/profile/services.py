@@ -32,7 +32,12 @@ class ProfileService:
         if user is None:
             return False, "User not found.", None, 404
 
-        valid, err_msg, values = validate_profile_payload(data or {}, user.name, user.mobile)
+        valid, err_msg, values = validate_profile_payload(
+            data or {},
+            user.name,
+            user.mobile,
+            getattr(user, "country_code", "+91") or "+91"
+        )
         if not valid:
             return False, err_msg, None, 400
 
@@ -41,6 +46,9 @@ class ProfileService:
             if duplicate:
                 return False, "Mobile number already registered.", None, 409
             user.mobile = values["mobile"]
+
+        if values.get("country_code"):
+            user.country_code = values["country_code"]
 
         if values.get("name"):
             user.name = values["name"]

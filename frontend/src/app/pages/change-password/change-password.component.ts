@@ -53,12 +53,13 @@ export class ChangePasswordComponent {
     public langService: LanguageService
   ) {
     this.passwordForm = this.fb.group({
-      current_password: ['', Validators.required],
+      current_password: ['', [Validators.required, Validators.maxLength(128)]],
       new_password: ['', [
         Validators.required,
-        Validators.minLength(8)
+        Validators.minLength(8),
+        Validators.maxLength(128)
       ]],
-      confirm_password: ['', Validators.required]
+      confirm_password: ['', [Validators.required, Validators.maxLength(128)]]
     }, {
       validators: passwordMatchValidator
     });

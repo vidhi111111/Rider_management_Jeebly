@@ -35,6 +35,7 @@ class AuthController:
 
         name = str(validated["name"]).strip()
         email = str(validated["email"]).strip().lower()
+        country_code = str(validated.get("country_code") or "+91").strip()
         mobile = str(validated.get("mobile") or "").strip()
         password = str(validated["password"])
 
@@ -42,7 +43,8 @@ class AuthController:
             name=name,
             email=email,
             mobile=mobile,
-            password=password
+            password=password,
+            country_code=country_code
         )
 
         if not success:

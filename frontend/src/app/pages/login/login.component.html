@@ -237,14 +237,6 @@
           {{ langService.isArabic ? 'Change to English' : 'Change to Arabic' }}
         </span>
       </button>
-
-      <div class="account-switch-wrap">
-        <span class="switch-prompt">{{ langService.t('dontHaveAccount') }}</span>
-        <a routerLink="/register" class="switch-action">
-          {{ langService.t('signUpLink') }}
-          <span class="arrow-sym">&rarr;</span>
-        </a>
-      </div>
     </div>
 
     <!-- Centered Form Container -->
@@ -336,19 +328,6 @@
           </div>
         </div>
 
-        <!-- Remember Me Row -->
-        <div class="form-options-row">
-          <label class="remember-label" for="rememberMe">
-            <input
-              id="rememberMe"
-              type="checkbox"
-              class="remember-checkbox"
-              formControlName="rememberMe"
-            />
-            <span class="remember-text">{{ langService.t('rememberMe') }}</span>
-          </label>
-        </div>
-
         <!-- Submit Button -->
         <button
           type="submit"
@@ -363,6 +342,15 @@
           </svg>
           <span class="btn-text-content">{{ isLoading ? langService.t('signingInBtn') : langService.t('loginBtn') }}</span>
         </button>
+
+        <!-- Account Switch Link Below Login Button -->
+        <div class="account-switch-wrap bottom-account-switch">
+          <span class="switch-prompt">{{ langService.t('dontHaveAccount') }}</span>
+          <a routerLink="/register" class="switch-action">
+            {{ langService.t('signUpLink') }}
+            <span class="arrow-sym">&rarr;</span>
+          </a>
+        </div>
       </form>
     </div>
 

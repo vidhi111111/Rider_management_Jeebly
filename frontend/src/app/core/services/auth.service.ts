@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 export interface RegisterRequest {
   name: string;
   email: string;
+  country_code?: string;
   mobile: string;
   password: string;
 }
@@ -16,6 +17,7 @@ export interface RegisterResponse {
   data?: {
     name: string;
     email: string;
+    country_code?: string;
     mobile: string;
   };
 }

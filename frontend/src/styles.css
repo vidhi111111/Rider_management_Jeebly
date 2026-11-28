@@ -149,6 +149,57 @@ select option {
 }
 
 /* ==========================================================================
+   International Country Code & Phone Row Shared Styles
+   ========================================================================== */
+.phone-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.country-code-select {
+  flex: 0 0 135px;
+  max-width: 145px;
+  height: auto;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background-color: #f8fafc;
+  color: #163758;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-body, 'Poppins', sans-serif);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.country-code-select:focus {
+  outline: none;
+  border-color: #163758;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(22, 55, 88, 0.12);
+}
+
+.phone-input-row .phone-number-box,
+.phone-input-row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.page-indicator-text {
+  margin-left: 6px;
+  color: #475569;
+  font-size: 12.5px;
+}
+
+[dir="rtl"] .page-indicator-text {
+  margin-left: 0;
+  margin-right: 6px;
+}
+
+/* ==========================================================================
    RTL (Right-to-Left) Arabic Support
    ========================================================================== */
 [dir="rtl"],
@@ -171,14 +222,51 @@ body.rtl-mode {
   border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 
-[dir="rtl"] .content {
-  margin-left: 0 !important;
-  margin-right: 250px !important;
+@media (min-width: 901px) {
+  [dir="rtl"] .content {
+    margin-left: 0 !important;
+    margin-right: 250px !important;
+  }
+
+  [dir="rtl"] .content.content-collapsed {
+    margin-left: 0 !important;
+    margin-right: 74px !important;
+  }
 }
 
-[dir="rtl"] .content.content-collapsed {
-  margin-left: 0 !important;
-  margin-right: 74px !important;
+@media (max-width: 900px) {
+  [dir="rtl"] .content,
+  [dir="rtl"] .content.content-collapsed {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: 100% !important;
+  }
+
+  [dir="rtl"] .sidebar {
+    transform: translateX(100%) !important;
+  }
+
+  [dir="rtl"] .sidebar.sidebar-open {
+    transform: translateX(0) !important;
+  }
+}
+
+/* RTL Drawer Slide Animation */
+[dir="rtl"] .drawer-backdrop {
+  justify-content: flex-start !important;
+}
+
+@media (max-width: 575px) {
+  .phone-input-row {
+    flex-wrap: nowrap;
+  }
+
+  .country-code-select {
+    flex: 0 0 115px;
+    max-width: 120px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
 }
 
 [dir="rtl"] .user-greeting {

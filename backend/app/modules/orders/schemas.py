@@ -1,11 +1,16 @@
 import math
 from typing import Dict, Any, Optional, Tuple
-from marshmallow import Schema, fields, validate, validates, validates_schema, ValidationError
-from ...common.utils import format_marshmallow_errors
+from marshmallow import Schema, fields, validate, validates, validates_schema, ValidationError, INCLUDE
+from ...common.utils import (
+    format_marshmallow_errors,
+    validate_person_name,
+    validate_general_text,
+    validate_country_and_mobile
+)
 from ..riders.schemas import RiderSchema, serialize_rider
 
 ORDER_STATUSES = [
-    "pending", "accepted", "preparing", "ready",
+    "created", "pending", "accepted", "preparing", "ready",
     "out_for_delivery", "delivered", "cancelled",
     "picked_up", "in_transit"
 ]
@@ -13,20 +18,26 @@ ORDER_STATUSES = [
 TERMINAL_STATUSES = {"delivered", "cancelled", "completed"}
 
 ALLOWED_STATUS_TRANSITIONS = {
+    "created": {"accepted", "cancelled"},
     "pending": {"accepted", "cancelled"},
-    "accepted": {"picked_up"},
-    "picked_up": {"out_for_delivery"},
-    "out_for_delivery": {"delivered"},
-    "preparing": {"picked_up", "out_for_delivery"},
-    "ready": {"out_for_delivery"},
-    "in_transit": {"delivered"},
+    "accepted": {"picked_up", "cancelled"},
+    "picked_up": {"out_for_delivery", "cancelled"},
+    "out_for_delivery": {"delivered", "cancelled"},
+    "preparing": {"picked_up", "out_for_delivery", "cancelled"},
+    "ready": {"out_for_delivery", "cancelled"},
+    "in_transit": {"delivered", "cancelled"},
 }
 
 
 class OrderCreateSchema(Schema):
+    class Meta:
+        unknown = INCLUDE
     customer_name = fields.String(
         required=True,
         error_messages={"required": "Customer name is required."}
+    )
+    country_code = fields.String(
+        load_default="+91"
     )
     mobile = fields.String(
         required=True,
@@ -48,36 +59,21 @@ class OrderCreateSchema(Schema):
 
     @validates("customer_name")
     def validate_customer_name(self, value, **kwargs):
-        stripped = str(value or "").strip()
-        if not stripped:
-            raise ValidationError("Customer name is required.")
-        if len(stripped) > 100:
-            raise ValidationError("Customer name cannot exceed 100 characters.")
-
-    @validates("mobile")
-    def validate_mobile(self, value, **kwargs):
-        stripped = str(value or "").strip()
-        if not stripped:
-            raise ValidationError("Customer mobile number is required.")
-        digits = "".join(filter(str.isdigit, stripped))
-        if len(digits) < 7 or len(stripped) > 20:
-            raise ValidationError("Mobile number must be a valid contact number (10 digits).")
+        valid, err = validate_person_name(value, "Customer name")
+        if not valid:
+            raise ValidationError(err)
 
     @validates("pickup")
     def validate_pickup(self, value, **kwargs):
-        stripped = str(value or "").strip()
-        if not stripped:
-            raise ValidationError("Pickup location is required.")
-        if len(stripped) > 255:
-            raise ValidationError("Pickup address must not exceed 255 characters.")
+        valid, err = validate_general_text(value, "Pickup address", required=True, max_len=256)
+        if not valid:
+            raise ValidationError(err)
 
     @validates("delivery")
     def validate_delivery(self, value, **kwargs):
-        stripped = str(value or "").strip()
-        if not stripped:
-            raise ValidationError("Delivery destination is required.")
-        if len(stripped) > 255:
-            raise ValidationError("Delivery address must not exceed 255 characters.")
+        valid, err = validate_general_text(value, "Delivery address", required=True, max_len=256)
+        if not valid:
+            raise ValidationError(err)
 
     @validates("currency")
     def validate_currency(self, value, **kwargs):
@@ -88,9 +84,16 @@ class OrderCreateSchema(Schema):
     @validates_schema(skip_on_field_errors=True)
     def clean_payload(self, data, **kwargs):
         data["customer_name"] = str(data.get("customer_name", "")).strip()
-        data["mobile"] = str(data.get("mobile", "")).strip()
         data["pickup"] = str(data.get("pickup", "")).strip()
         data["delivery"] = str(data.get("delivery", "")).strip()
+
+        cc = str(data.get("country_code") or "+91").strip() or "+91"
+        mobile = str(data.get("mobile") or "").strip()
+        valid_mob, mob_err, clean_cc, clean_mob = validate_country_and_mobile(cc, mobile)
+        if not valid_mob:
+            raise ValidationError(mob_err, field_name="mobile")
+        data["country_code"] = clean_cc
+        data["mobile"] = clean_mob
 
         currency = data.get("currency", "AED")
         data["currency"] = str(currency or "AED").strip().upper()
@@ -101,7 +104,9 @@ class OrderCreateSchema(Schema):
                 amt = float(amount_raw)
                 if not math.isfinite(amt) or amt <= 0:
                     raise ValidationError("Amount must be greater than 0.", field_name="amount")
-                data["amount"] = amt
+                if amt > 999999999.99:
+                    raise ValidationError("Amount cannot exceed 999,999,999.99.", field_name="amount")
+                data["amount"] = round(amt, 2)
             except (TypeError, ValueError):
                 raise ValidationError("Amount must be a valid positive number.", field_name="amount")
         else:
@@ -126,16 +131,25 @@ class OrderStatusUpdateSchema(Schema):
 class OrderSchema(Schema):
     id = fields.Integer(dump_only=True)
     customer_name = fields.String(dump_only=True)
+    country_code = fields.String(dump_only=True)
     mobile = fields.String(dump_only=True)
     pickup = fields.String(dump_only=True)
     delivery = fields.String(dump_only=True)
     item = fields.String(dump_only=True)
     amount = fields.Method("get_amount", dump_only=True)
     currency = fields.String(dump_only=True)
-    status = fields.String(dump_only=True)
+    status = fields.Method("get_status", dump_only=True)
+    cancelled_at_status = fields.String(dump_only=True)
     created_at = fields.Method("get_created_at", dump_only=True)
+    updated_at = fields.Method("get_updated_at", dump_only=True)
     rider_id = fields.Integer(dump_only=True)
     rider = fields.Nested(RiderSchema, dump_only=True)
+
+    def get_status(self, obj) -> str:
+        raw_status = str(getattr(obj, "status", "") or "").strip().lower()
+        if raw_status == "pending" or not raw_status:
+            return "created"
+        return raw_status
 
     def get_amount(self, obj) -> Optional[float]:
         if hasattr(obj, "amount") and obj.amount is not None:
@@ -143,6 +157,13 @@ class OrderSchema(Schema):
         return None
 
     def get_created_at(self, obj) -> Optional[str]:
+        if hasattr(obj, "created_at") and obj.created_at:
+            return obj.created_at.isoformat()
+        return None
+
+    def get_updated_at(self, obj) -> Optional[str]:
+        if hasattr(obj, "updated_at") and obj.updated_at:
+            return obj.updated_at.isoformat()
         if hasattr(obj, "created_at") and obj.created_at:
             return obj.created_at.isoformat()
         return None
@@ -175,6 +196,8 @@ def validate_order_payload(data: Dict[str, Any], is_update: bool = False, existi
     if is_update and existing_order is not None:
         if "customer_name" not in merged or merged["customer_name"] is None:
             merged["customer_name"] = existing_order.customer_name
+        if "country_code" not in merged or merged["country_code"] is None:
+            merged["country_code"] = getattr(existing_order, "country_code", "+91") or "+91"
         if "mobile" not in merged or merged["mobile"] is None:
             merged["mobile"] = existing_order.mobile or ""
         if "pickup" not in merged or merged["pickup"] is None:
