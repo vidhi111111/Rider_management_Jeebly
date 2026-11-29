@@ -19,6 +19,17 @@ import {
   blockNonDigitKeydown,
   sanitizeDigitsInput
 } from '../../core/utils/validation.utils';
+import {
+  COUNTRY_LOCATION_DATA,
+  CountryLocationData,
+  getStatesForCountry,
+  getCitiesForState,
+  ensureStateAndCityInDataset,
+  lookupPostalCode,
+  formatStructuredAddress,
+  parseStructuredAddress,
+  ParsedStructuredAddress
+} from '../../core/utils/location.utils';
 import * as XLSX from 'xlsx';
 
 declare const google: any;
@@ -75,6 +86,15 @@ export class OrdersComponent implements OnInit, OnDestroy {
   ];
 
   readonly countries: CountryOption[] = COUNTRY_OPTIONS;
+  readonly locationCountries: CountryLocationData[] = COUNTRY_LOCATION_DATA;
+
+  pickupStates: string[] = getStatesForCountry('India');
+  pickupCities: string[] = [];
+  isLookingUpPickupPin = false;
+
+  deliveryStates: string[] = getStatesForCountry('India');
+  deliveryCities: string[] = [];
+  isLookingUpDeliveryPin = false;
 
   searchText = '';
   selectedStatus = '';
@@ -416,7 +436,15 @@ export class OrdersComponent implements OnInit, OnDestroy {
       mobile: '',
       item: '',
       pickup: '',
+      pickupCountry: 'India',
+      pickupState: '',
+      pickupCity: '',
+      pickupPincode: '',
       delivery: '',
+      deliveryCountry: 'India',
+      deliveryState: '',
+      deliveryCity: '',
+      deliveryPincode: '',
       amount: 0,
       currency: 'AED'
     };
@@ -504,6 +532,24 @@ export class OrdersComponent implements OnInit, OnDestroy {
       if (itemVal) {
         localStorage.setItem(`order_item_${orderId}`, itemVal);
       }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private getStoredAddressMeta(orderId: number, type: 'pickup' | 'delivery'): ParsedStructuredAddress | null {
+    try {
+      const raw = localStorage.getItem(`order_addr_${type}_${orderId}`);
+      if (!raw) return null;
+      return JSON.parse(raw) as ParsedStructuredAddress;
+    } catch {
+      return null;
+    }
+  }
+
+  private setStoredAddressMeta(orderId: number, type: 'pickup' | 'delivery', meta: ParsedStructuredAddress): void {
+    try {
+      localStorage.setItem(`order_addr_${type}_${orderId}`, JSON.stringify(meta));
     } catch {
       // ignore storage errors
     }
@@ -1148,6 +1194,10 @@ assignRider(order: Order, riderId: string): void {
     this.isEditMode = false;
     this.modalOrderId = null;
     this.newOrder = this.emptyOrder();
+    this.pickupStates = getStatesForCountry('India');
+    this.pickupCities = [];
+    this.deliveryStates = getStatesForCountry('India');
+    this.deliveryCities = [];
     this.showOrderModal = true;
     setTimeout(() => this.initPlacesAutocomplete(), 200);
   }
@@ -1161,18 +1211,140 @@ assignRider(order: Order, riderId: string): void {
     this.clearMessages();
     this.isEditMode = true;
     this.modalOrderId = order.id;
+
+    const storedPickup = this.getStoredAddressMeta(order.id, 'pickup') || parseStructuredAddress(order.pickup);
+    const storedDelivery = this.getStoredAddressMeta(order.id, 'delivery') || parseStructuredAddress(order.delivery);
+
+    if (storedPickup.state && storedPickup.city) {
+      ensureStateAndCityInDataset(storedPickup.country || 'India', storedPickup.state, storedPickup.city);
+    }
+    if (storedDelivery.state && storedDelivery.city) {
+      ensureStateAndCityInDataset(storedDelivery.country || 'India', storedDelivery.state, storedDelivery.city);
+    }
+
+    this.pickupStates = getStatesForCountry(storedPickup.country || 'India');
+    this.pickupCities = storedPickup.state ? getCitiesForState(storedPickup.country || 'India', storedPickup.state) : [];
+
+    this.deliveryStates = getStatesForCountry(storedDelivery.country || 'India');
+    this.deliveryCities = storedDelivery.state ? getCitiesForState(storedDelivery.country || 'India', storedDelivery.state) : [];
+
     this.newOrder = {
       customer: order.customer,
       countryCode: order.countryCode || '+91',
       mobile: order.mobile,
       item: order.item || this.getStoredOrderItem(order.id) || '',
-      pickup: order.pickup,
-      delivery: order.delivery,
+      pickup: storedPickup.street || order.pickup,
+      pickupCountry: storedPickup.country || 'India',
+      pickupState: storedPickup.state || '',
+      pickupCity: storedPickup.city || '',
+      pickupPincode: storedPickup.pincode || '',
+      delivery: storedDelivery.street || order.delivery,
+      deliveryCountry: storedDelivery.country || 'India',
+      deliveryState: storedDelivery.state || '',
+      deliveryCity: storedDelivery.city || '',
+      deliveryPincode: storedDelivery.pincode || '',
       amount: order.amount,
       currency: order.currency || 'AED'
     };
     this.showOrderModal = true;
     setTimeout(() => this.initPlacesAutocomplete(), 200);
+  }
+
+  // Country change hone par usi country ke states populate honge
+  onPickupCountryChange(countryName: string): void {
+    this.newOrder.pickupCountry = countryName;
+    this.pickupStates = getStatesForCountry(countryName);
+    this.newOrder.pickupState = '';
+    this.newOrder.pickupCity = '';
+    this.pickupCities = [];
+    if (this.newOrder.pickupPincode.trim().length >= 5) {
+      this.triggerPickupPinLookup(this.newOrder.pickupPincode);
+    }
+  }
+
+  // State select karne par usi state ke cities dropdown me aayenge
+  onPickupStateChange(stateName: string): void {
+    this.newOrder.pickupState = stateName;
+    this.pickupCities = getCitiesForState(this.newOrder.pickupCountry, stateName);
+    if (!this.pickupCities.includes(this.newOrder.pickupCity)) {
+      this.newOrder.pickupCity = this.pickupCities[0] || '';
+    }
+  }
+
+  // Pin code enter karne par automatically State aur City autofill ho jayenge
+  onPickupPincodeInput(event: Event): void {
+    const cleanPin = sanitizeDigitsInput(event, null, 6);
+    this.newOrder.pickupPincode = cleanPin;
+    if (cleanPin.length >= 5) {
+      this.triggerPickupPinLookup(cleanPin);
+    }
+  }
+
+  private async triggerPickupPinLookup(pin: string): Promise<void> {
+    this.isLookingUpPickupPin = true;
+    const result = await lookupPostalCode(this.newOrder.pickupCountry, pin);
+    this.isLookingUpPickupPin = false;
+
+    if (result.found && this.newOrder.pickupPincode === pin) {
+      if (result.country && result.country !== this.newOrder.pickupCountry) {
+        this.newOrder.pickupCountry = result.country;
+      }
+      this.pickupStates = getStatesForCountry(this.newOrder.pickupCountry);
+      if (result.state) {
+        this.newOrder.pickupState = result.state;
+        this.pickupCities = getCitiesForState(this.newOrder.pickupCountry, result.state);
+      }
+      if (result.city) {
+        this.newOrder.pickupCity = result.city;
+      }
+    }
+  }
+
+  onDeliveryCountryChange(countryName: string): void {
+    this.newOrder.deliveryCountry = countryName;
+    this.deliveryStates = getStatesForCountry(countryName);
+    this.newOrder.deliveryState = '';
+    this.newOrder.deliveryCity = '';
+    this.deliveryCities = [];
+    if (this.newOrder.deliveryPincode.trim().length >= 5) {
+      this.triggerDeliveryPinLookup(this.newOrder.deliveryPincode);
+    }
+  }
+
+  onDeliveryStateChange(stateName: string): void {
+    this.newOrder.deliveryState = stateName;
+    this.deliveryCities = getCitiesForState(this.newOrder.deliveryCountry, stateName);
+    if (!this.deliveryCities.includes(this.newOrder.deliveryCity)) {
+      this.newOrder.deliveryCity = this.deliveryCities[0] || '';
+    }
+  }
+
+  onDeliveryPincodeInput(event: Event): void {
+    const cleanPin = sanitizeDigitsInput(event, null, 6);
+    this.newOrder.deliveryPincode = cleanPin;
+    if (cleanPin.length >= 5) {
+      this.triggerDeliveryPinLookup(cleanPin);
+    }
+  }
+
+  private async triggerDeliveryPinLookup(pin: string): Promise<void> {
+    this.isLookingUpDeliveryPin = true;
+    const result = await lookupPostalCode(this.newOrder.deliveryCountry, pin);
+    this.isLookingUpDeliveryPin = false;
+
+    if (result.found && this.newOrder.deliveryPincode === pin) {
+      if (result.country && result.country !== this.newOrder.deliveryCountry) {
+        this.newOrder.deliveryCountry = result.country;
+      }
+      this.deliveryStates = getStatesForCountry(this.newOrder.deliveryCountry);
+      if (result.state) {
+        this.newOrder.deliveryState = result.state;
+        this.deliveryCities = getCitiesForState(this.newOrder.deliveryCountry, result.state);
+      }
+      if (result.city) {
+        this.newOrder.deliveryCity = result.city;
+      }
+    }
   }
 
   // Order sirf Created status me delete ho sakta hai, Yes/No confirmation ke baad
@@ -1267,8 +1439,9 @@ assignRider(order: Order, riderId: string): void {
           pickupAuto.addListener('place_changed', () => {
             const place = pickupAuto.getPlace();
             if (place?.formatted_address) {
-              this.newOrder.pickup = place.formatted_address;
+              this.newOrder.pickup = place.name || place.formatted_address;
             }
+            this.applyGooglePlaceComponents(place, 'pickup');
           });
         }
 
@@ -1278,13 +1451,59 @@ assignRider(order: Order, riderId: string): void {
           deliveryAuto.addListener('place_changed', () => {
             const place = deliveryAuto.getPlace();
             if (place?.formatted_address) {
-              this.newOrder.delivery = place.formatted_address;
+              this.newOrder.delivery = place.name || place.formatted_address;
             }
+            this.applyGooglePlaceComponents(place, 'delivery');
           });
         }
       } catch (e) {
         console.warn('Google Places autocomplete init warning:', e);
       }
+    }
+  }
+
+  private applyGooglePlaceComponents(place: any, target: 'pickup' | 'delivery'): void {
+    const components: any[] = place?.address_components;
+    if (!Array.isArray(components)) return;
+
+    let country = '';
+    let state = '';
+    let city = '';
+    let pincode = '';
+
+    for (const comp of components) {
+      const types: string[] = comp.types || [];
+      if (types.includes('country')) {
+        country = comp.long_name || '';
+      } else if (types.includes('administrative_area_level_1')) {
+        state = comp.long_name || '';
+      } else if (types.includes('locality') || types.includes('administrative_area_level_2')) {
+        if (!city) city = comp.long_name || '';
+      } else if (types.includes('postal_code')) {
+        pincode = String(comp.long_name || '').replace(/[^0-9]/g, '').slice(0, 6);
+      }
+    }
+
+    if (target === 'pickup') {
+      if (country) this.newOrder.pickupCountry = country;
+      if (state && city) ensureStateAndCityInDataset(this.newOrder.pickupCountry, state, city);
+      this.pickupStates = getStatesForCountry(this.newOrder.pickupCountry);
+      if (state) {
+        this.newOrder.pickupState = state;
+        this.pickupCities = getCitiesForState(this.newOrder.pickupCountry, state);
+      }
+      if (city) this.newOrder.pickupCity = city;
+      if (pincode) this.newOrder.pickupPincode = pincode;
+    } else {
+      if (country) this.newOrder.deliveryCountry = country;
+      if (state && city) ensureStateAndCityInDataset(this.newOrder.deliveryCountry, state, city);
+      this.deliveryStates = getStatesForCountry(this.newOrder.deliveryCountry);
+      if (state) {
+        this.newOrder.deliveryState = state;
+        this.deliveryCities = getCitiesForState(this.newOrder.deliveryCountry, state);
+      }
+      if (city) this.newOrder.deliveryCity = city;
+      if (pincode) this.newOrder.deliveryPincode = pincode;
     }
   }
 
@@ -1511,24 +1730,82 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    const pickup = this.newOrder.pickup.trim();
-    if (!pickup) {
-      this.errorMessage = 'Pickup location address is required.';
+    const pickupStreet = this.newOrder.pickup.trim();
+    if (!pickupStreet) {
+      this.errorMessage = 'Pickup street address is required.';
       return;
     }
 
-    if (pickup.length > 256) {
+    if (!this.newOrder.pickupCountry || !this.newOrder.pickupCountry.trim()) {
+      this.errorMessage = 'Pickup country is required.';
+      return;
+    }
+
+    if (!this.newOrder.pickupState || !this.newOrder.pickupState.trim()) {
+      this.errorMessage = 'Pickup state / province is required.';
+      return;
+    }
+
+    if (!this.newOrder.pickupCity || !this.newOrder.pickupCity.trim()) {
+      this.errorMessage = 'Pickup city is required.';
+      return;
+    }
+
+    const pickupPin = (this.newOrder.pickupPincode || '').trim();
+    if (!pickupPin || !/^[0-9]{4,8}$/.test(pickupPin)) {
+      this.errorMessage = 'Valid pickup Pin Code / ZIP is required (4 to 8 digits).';
+      return;
+    }
+
+    const fullPickup = formatStructuredAddress({
+      street: pickupStreet,
+      country: this.newOrder.pickupCountry,
+      state: this.newOrder.pickupState,
+      city: this.newOrder.pickupCity,
+      pincode: pickupPin
+    });
+
+    if (fullPickup.length > 256) {
       this.errorMessage = 'Pickup address cannot exceed 256 characters.';
       return;
     }
 
-    const delivery = this.newOrder.delivery.trim();
-    if (!delivery) {
+    const deliveryStreet = this.newOrder.delivery.trim();
+    if (!deliveryStreet) {
       this.errorMessage = 'Delivery destination address is required.';
       return;
     }
 
-    if (delivery.length > 256) {
+    if (!this.newOrder.deliveryCountry || !this.newOrder.deliveryCountry.trim()) {
+      this.errorMessage = 'Delivery country is required.';
+      return;
+    }
+
+    if (!this.newOrder.deliveryState || !this.newOrder.deliveryState.trim()) {
+      this.errorMessage = 'Delivery state / province is required.';
+      return;
+    }
+
+    if (!this.newOrder.deliveryCity || !this.newOrder.deliveryCity.trim()) {
+      this.errorMessage = 'Delivery city is required.';
+      return;
+    }
+
+    const deliveryPin = (this.newOrder.deliveryPincode || '').trim();
+    if (!deliveryPin || !/^[0-9]{4,8}$/.test(deliveryPin)) {
+      this.errorMessage = 'Valid delivery Pin Code / ZIP is required (4 to 8 digits).';
+      return;
+    }
+
+    const fullDelivery = formatStructuredAddress({
+      street: deliveryStreet,
+      country: this.newOrder.deliveryCountry,
+      state: this.newOrder.deliveryState,
+      city: this.newOrder.deliveryCity,
+      pincode: deliveryPin
+    });
+
+    if (fullDelivery.length > 256) {
       this.errorMessage = 'Delivery destination cannot exceed 256 characters.';
       return;
     }
@@ -1569,12 +1846,31 @@ assignRider(order: Order, riderId: string): void {
     const cleanItem = (this.newOrder.item || '').trim();
     const amount = Number(this.newOrder.amount);
 
+    const pickupMeta: ParsedStructuredAddress = {
+      street: this.newOrder.pickup.trim(),
+      country: this.newOrder.pickupCountry,
+      state: this.newOrder.pickupState,
+      city: this.newOrder.pickupCity,
+      pincode: this.newOrder.pickupPincode.trim()
+    };
+
+    const deliveryMeta: ParsedStructuredAddress = {
+      street: this.newOrder.delivery.trim(),
+      country: this.newOrder.deliveryCountry,
+      state: this.newOrder.deliveryState,
+      city: this.newOrder.deliveryCity,
+      pincode: this.newOrder.deliveryPincode.trim()
+    };
+
+    const formattedPickup = formatStructuredAddress(pickupMeta);
+    const formattedDelivery = formatStructuredAddress(deliveryMeta);
+
     const buildPayload = (includeItem: boolean): CreateOrderPayload => {
       const p: CreateOrderPayload = {
         customer_name: customerName,
         mobile: this.newOrder.mobile.trim(),
-        pickup: this.newOrder.pickup.trim(),
-        delivery: this.newOrder.delivery.trim(),
+        pickup: formattedPickup,
+        delivery: formattedDelivery,
         amount,
         currency: this.newOrder.currency.trim() || 'AED'
       };
@@ -1602,6 +1898,8 @@ assignRider(order: Order, riderId: string): void {
       const targetId = saved?.id ?? editedId;
       if (targetId != null) {
         this.setStoredCountryCode(`order_cc_${targetId}`, selectedCountryCode);
+        this.setStoredAddressMeta(Number(targetId), 'pickup', pickupMeta);
+        this.setStoredAddressMeta(Number(targetId), 'delivery', deliveryMeta);
         if (cleanItem) {
           this.setStoredOrderItem(Number(targetId), cleanItem);
         }

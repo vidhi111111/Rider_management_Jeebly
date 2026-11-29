@@ -1878,7 +1878,47 @@
   width: 440px;
 }
 
+/* Structured Address Card & 2x2 Subgrid (Country, ZIP/Pin Code, State/Province, City) */
+.address-section-card {
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.address-subgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-top: 8px;
+}
+
+.drawer-sublabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 4px;
+}
+
+.pin-lookup-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 600;
+}
+
 /* Responsive */
+@media (max-width: 576px) {
+  .address-subgrid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 1100px) {
   .filter-form-grid {
     grid-template-columns: repeat(2, 1fr);

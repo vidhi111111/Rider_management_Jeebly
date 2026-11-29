@@ -371,7 +371,16 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   'please enter a valid vehicle registration number (e.g., up16ab1234).': 'يرجى إدخال رقم تسجيل مركبة صالح (مثال: UP16AB1234).',
   'item': 'العنصر',
   'delete order': 'حذف الطلب',
-  'please confirm order deletion.': 'يرجى تأكيد حذف الطلب.'
+  'please confirm order deletion.': 'يرجى تأكيد حذف الطلب.',
+  'country': 'الدولة',
+  'state / province': 'الولاية / المقاطعة',
+  'city': 'المدينة',
+  'zip / pin code': 'الرمز البريدي',
+  'select state': 'اختر الولاية',
+  'select city': 'اختر المدينة',
+  'select state first': 'اختر الولاية أولاً',
+  'enter pickup street / building / landmark': 'أدخل شارع الاستلام / المبنى / المعلم',
+  'enter delivery street / building / landmark': 'أدخل شارع التوصيل / المبنى / المعلم'
 };
 
 @Injectable({

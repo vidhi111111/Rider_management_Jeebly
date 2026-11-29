@@ -962,62 +962,306 @@
           </small>
         </div>
 
-        <div class="drawer-field-group mb-3">
-          <label for="pickupAddress" class="drawer-label">
-            {{ langService.t("Pickup Address") }} <span class="required-asterisk">*</span>
-          </label>
-          <div class="input-icon-wrap">
-            <svg class="input-icon text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-              <circle cx="12" cy="10" r="3"></circle>
-            </svg>
-            <input
-              id="pickupAddress"
-              name="pickup"
-              type="text"
-              class="custom-input with-icon"
-              [(ngModel)]="newOrder.pickup"
-              #pickupAddress="ngModel"
-              required
-              maxlength="256"
-              placeholder="Enter pickup location or address"
-            />
+        <!-- Pickup Address Section with Country, State, City & Pin Code -->
+        <div class="address-section-card mb-3">
+          <div class="drawer-field-group mb-2">
+            <label for="pickupAddress" class="drawer-label">
+              {{ langService.t("Pickup Address") }} <span class="required-asterisk">*</span>
+            </label>
+            <div class="input-icon-wrap">
+              <svg class="input-icon text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <input
+                id="pickupAddress"
+                name="pickup"
+                type="text"
+                class="custom-input with-icon"
+                [(ngModel)]="newOrder.pickup"
+                #pickupAddress="ngModel"
+                required
+                maxlength="180"
+                [placeholder]="langService.t('Enter pickup street / building / landmark')"
+              />
+            </div>
+            <small
+              class="text-danger mt-1 d-block"
+              *ngIf="pickupAddress.invalid && (pickupAddress.dirty || pickupAddress.touched)"
+            >
+              Pickup street address is required.
+            </small>
           </div>
-          <small
-            class="text-danger mt-1 d-block"
-            *ngIf="pickupAddress.invalid && (pickupAddress.dirty || pickupAddress.touched)"
-          >
-            Pickup address is required (maximum 256 characters).
-          </small>
+
+          <div class="address-subgrid">
+            <!-- Pickup Country -->
+            <div class="drawer-field-group">
+              <label for="pickupCountry" class="drawer-sublabel">
+                {{ langService.t("Country") }} <span class="required-asterisk">*</span>
+              </label>
+              <div class="custom-select-wrap">
+                <select
+                  id="pickupCountry"
+                  name="pickupCountry"
+                  class="custom-select"
+                  [ngModel]="newOrder.pickupCountry"
+                  (ngModelChange)="onPickupCountryChange($event)"
+                  required
+                >
+                  <option *ngFor="let c of locationCountries" [value]="c.country">
+                    {{ c.country }}
+                  </option>
+                </select>
+                <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Pickup Pin Code / ZIP (Autofills State & City) -->
+            <div class="drawer-field-group">
+              <label for="pickupPincode" class="drawer-sublabel">
+                {{ langService.t("ZIP / Pin Code") }} <span class="required-asterisk">*</span>
+                <span *ngIf="isLookingUpPickupPin" class="pin-lookup-badge">Autofilling...</span>
+              </label>
+              <input
+                id="pickupPincode"
+                name="pickupPincode"
+                type="text"
+                inputmode="numeric"
+                class="custom-input"
+                [(ngModel)]="newOrder.pickupPincode"
+                #pickupPinCtrl="ngModel"
+                required
+                minlength="4"
+                maxlength="6"
+                (keydown)="onMobileKeydown($event)"
+                (input)="onPickupPincodeInput($event)"
+                placeholder="e.g. 140401"
+              />
+              <small
+                class="text-danger mt-1 d-block"
+                *ngIf="pickupPinCtrl.invalid && (pickupPinCtrl.dirty || pickupPinCtrl.touched)"
+              >
+                Pin code is required.
+              </small>
+            </div>
+
+            <!-- Pickup State / Province -->
+            <div class="drawer-field-group">
+              <label for="pickupState" class="drawer-sublabel">
+                {{ langService.t("State / Province") }} <span class="required-asterisk">*</span>
+              </label>
+              <div class="custom-select-wrap">
+                <select
+                  id="pickupState"
+                  name="pickupState"
+                  class="custom-select"
+                  [ngModel]="newOrder.pickupState"
+                  (ngModelChange)="onPickupStateChange($event)"
+                  #pickupStateCtrl="ngModel"
+                  required
+                >
+                  <option value="" disabled>{{ langService.t("Select State") }}</option>
+                  <option *ngFor="let st of pickupStates" [value]="st">
+                    {{ st }}
+                  </option>
+                </select>
+                <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </div>
+              <small
+                class="text-danger mt-1 d-block"
+                *ngIf="pickupStateCtrl.invalid && (pickupStateCtrl.dirty || pickupStateCtrl.touched)"
+              >
+                State is required.
+              </small>
+            </div>
+
+            <!-- Pickup City -->
+            <div class="drawer-field-group">
+              <label for="pickupCity" class="drawer-sublabel">
+                {{ langService.t("City") }} <span class="required-asterisk">*</span>
+              </label>
+              <div class="custom-select-wrap">
+                <select
+                  id="pickupCity"
+                  name="pickupCity"
+                  class="custom-select"
+                  [(ngModel)]="newOrder.pickupCity"
+                  #pickupCityCtrl="ngModel"
+                  [disabled]="!newOrder.pickupState"
+                  required
+                >
+                  <option value="" disabled>{{ newOrder.pickupState ? langService.t('Select City') : langService.t('Select State first') }}</option>
+                  <option *ngFor="let ct of pickupCities" [value]="ct">
+                    {{ ct }}
+                  </option>
+                </select>
+                <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </div>
+              <small
+                class="text-danger mt-1 d-block"
+                *ngIf="pickupCityCtrl.invalid && (pickupCityCtrl.dirty || pickupCityCtrl.touched)"
+              >
+                City is required.
+              </small>
+            </div>
+          </div>
         </div>
 
-        <div class="drawer-field-group mb-3">
-          <label for="deliveryAddress" class="drawer-label">
-            {{ langService.t("Delivery Destination") }} <span class="required-asterisk">*</span>
-          </label>
-          <div class="input-icon-wrap">
-            <svg class="input-icon text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-              <circle cx="12" cy="10" r="3"></circle>
-            </svg>
-            <input
-              id="deliveryAddress"
-              name="delivery"
-              type="text"
-              class="custom-input with-icon"
-              [(ngModel)]="newOrder.delivery"
-              #deliveryAddress="ngModel"
-              required
-              maxlength="256"
-              placeholder="Enter delivery destination or landmark"
-            />
+        <!-- Delivery Destination Section with Country, State, City & Pin Code -->
+        <div class="address-section-card mb-3">
+          <div class="drawer-field-group mb-2">
+            <label for="deliveryAddress" class="drawer-label">
+              {{ langService.t("Delivery Destination") }} <span class="required-asterisk">*</span>
+            </label>
+            <div class="input-icon-wrap">
+              <svg class="input-icon text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <input
+                id="deliveryAddress"
+                name="delivery"
+                type="text"
+                class="custom-input with-icon"
+                [(ngModel)]="newOrder.delivery"
+                #deliveryAddress="ngModel"
+                required
+                maxlength="180"
+                [placeholder]="langService.t('Enter delivery street / building / landmark')"
+              />
+            </div>
+            <small
+              class="text-danger mt-1 d-block"
+              *ngIf="deliveryAddress.invalid && (deliveryAddress.dirty || deliveryAddress.touched)"
+            >
+              Delivery street address is required.
+            </small>
           </div>
-          <small
-            class="text-danger mt-1 d-block"
-            *ngIf="deliveryAddress.invalid && (deliveryAddress.dirty || deliveryAddress.touched)"
-          >
-            Delivery destination is required (maximum 256 characters).
-          </small>
+
+          <div class="address-subgrid">
+            <!-- Delivery Country -->
+            <div class="drawer-field-group">
+              <label for="deliveryCountry" class="drawer-sublabel">
+                {{ langService.t("Country") }} <span class="required-asterisk">*</span>
+              </label>
+              <div class="custom-select-wrap">
+                <select
+                  id="deliveryCountry"
+                  name="deliveryCountry"
+                  class="custom-select"
+                  [ngModel]="newOrder.deliveryCountry"
+                  (ngModelChange)="onDeliveryCountryChange($event)"
+                  required
+                >
+                  <option *ngFor="let c of locationCountries" [value]="c.country">
+                    {{ c.country }}
+                  </option>
+                </select>
+                <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Delivery Pin Code / ZIP (Autofills State & City) -->
+            <div class="drawer-field-group">
+              <label for="deliveryPincode" class="drawer-sublabel">
+                {{ langService.t("ZIP / Pin Code") }} <span class="required-asterisk">*</span>
+                <span *ngIf="isLookingUpDeliveryPin" class="pin-lookup-badge">Autofilling...</span>
+              </label>
+              <input
+                id="deliveryPincode"
+                name="deliveryPincode"
+                type="text"
+                inputmode="numeric"
+                class="custom-input"
+                [(ngModel)]="newOrder.deliveryPincode"
+                #deliveryPinCtrl="ngModel"
+                required
+                minlength="4"
+                maxlength="6"
+                (keydown)="onMobileKeydown($event)"
+                (input)="onDeliveryPincodeInput($event)"
+                placeholder="e.g. 160017"
+              />
+              <small
+                class="text-danger mt-1 d-block"
+                *ngIf="deliveryPinCtrl.invalid && (deliveryPinCtrl.dirty || deliveryPinCtrl.touched)"
+              >
+                Pin code is required.
+              </small>
+            </div>
+
+            <!-- Delivery State / Province -->
+            <div class="drawer-field-group">
+              <label for="deliveryState" class="drawer-sublabel">
+                {{ langService.t("State / Province") }} <span class="required-asterisk">*</span>
+              </label>
+              <div class="custom-select-wrap">
+                <select
+                  id="deliveryState"
+                  name="deliveryState"
+                  class="custom-select"
+                  [ngModel]="newOrder.deliveryState"
+                  (ngModelChange)="onDeliveryStateChange($event)"
+                  #deliveryStateCtrl="ngModel"
+                  required
+                >
+                  <option value="" disabled>{{ langService.t("Select State") }}</option>
+                  <option *ngFor="let st of deliveryStates" [value]="st">
+                    {{ st }}
+                  </option>
+                </select>
+                <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </div>
+              <small
+                class="text-danger mt-1 d-block"
+                *ngIf="deliveryStateCtrl.invalid && (deliveryStateCtrl.dirty || deliveryStateCtrl.touched)"
+              >
+                State is required.
+              </small>
+            </div>
+
+            <!-- Delivery City -->
+            <div class="drawer-field-group">
+              <label for="deliveryCity" class="drawer-sublabel">
+                {{ langService.t("City") }} <span class="required-asterisk">*</span>
+              </label>
+              <div class="custom-select-wrap">
+                <select
+                  id="deliveryCity"
+                  name="deliveryCity"
+                  class="custom-select"
+                  [(ngModel)]="newOrder.deliveryCity"
+                  #deliveryCityCtrl="ngModel"
+                  [disabled]="!newOrder.deliveryState"
+                  required
+                >
+                  <option value="" disabled>{{ newOrder.deliveryState ? langService.t('Select City') : langService.t('Select State first') }}</option>
+                  <option *ngFor="let ct of deliveryCities" [value]="ct">
+                    {{ ct }}
+                  </option>
+                </select>
+                <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </div>
+              <small
+                class="text-danger mt-1 d-block"
+                *ngIf="deliveryCityCtrl.invalid && (deliveryCityCtrl.dirty || deliveryCityCtrl.touched)"
+              >
+                City is required.
+              </small>
+            </div>
+          </div>
         </div>
 
         <!-- Amount and Currency -->
