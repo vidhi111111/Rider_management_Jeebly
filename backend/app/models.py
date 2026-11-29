@@ -48,7 +48,7 @@ class Order(db.Model):
     mobile = db.Column(db.String(20), nullable=True)
     pickup = db.Column(db.String(256), nullable=True)
     delivery = db.Column(db.String(256), nullable=True)
-    item = db.Column(db.String(150), nullable=True)
+    item = db.Column(db.String(256), nullable=True)
 
     amount = db.Column(
         db.Numeric(12, 2),

@@ -20,6 +20,7 @@ export interface CreateOrderPayload {
   customer_name: string;
   country_code?: string;
   mobile?: string;
+  item?: string;
   pickup?: string;
   delivery?: string;
   amount?: number | null;

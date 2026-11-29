@@ -179,7 +179,7 @@ def create_app(config_class=None) -> Flask:
             if "order" in table_names:
                 order_cols = [c["name"] for c in inspector.get_columns("order")]
                 if "item" not in order_cols:
-                    db.session.execute(text('ALTER TABLE "order" ADD COLUMN item VARCHAR(150);'))
+                    db.session.execute(text('ALTER TABLE "order" ADD COLUMN item VARCHAR(256);'))
                     db.session.commit()
                 if "country_code" not in order_cols:
                     db.session.execute(text("ALTER TABLE \"order\" ADD COLUMN country_code VARCHAR(10) NOT NULL DEFAULT '+91';"))
@@ -194,6 +194,7 @@ def create_app(config_class=None) -> Flask:
                     db.session.execute(text('ALTER TABLE "order" ALTER COLUMN customer_name TYPE VARCHAR(128);'))
                     db.session.execute(text('ALTER TABLE "order" ALTER COLUMN pickup TYPE VARCHAR(256);'))
                     db.session.execute(text('ALTER TABLE "order" ALTER COLUMN delivery TYPE VARCHAR(256);'))
+                    db.session.execute(text('ALTER TABLE "order" ALTER COLUMN item TYPE VARCHAR(256);'))
                     db.session.commit()
                 except Exception:
                     db.session.rollback()

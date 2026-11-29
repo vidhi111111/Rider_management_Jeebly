@@ -341,38 +341,38 @@
   background: #ecfdf5;
 }
 
-/* Busy */
+/* Busy (Amber/Orange) */
 .busy-stat,
 .order-stat {
-  background: linear-gradient(135deg, #fff1f2 0%, #f8fafc 100%);
-  border-color: #fecdd3;
-  border-left: 4px solid #DC1D47;
+  background: linear-gradient(135deg, #fff7ed 0%, #fffbeb 100%);
+  border-color: #fed7aa;
+  border-left: 4px solid #ea580c;
 }
 :host-context([dir="rtl"]) .busy-stat,
 :host-context([dir="rtl"]) .order-stat {
-  border-left: 1px solid #fecdd3;
-  border-right: 4px solid #DC1D47;
+  border-left: 1px solid #fed7aa;
+  border-right: 4px solid #ea580c;
 }
 .busy-icon,
 .order-icon {
-  background: #ffe4e6;
-  color: #DC1D47;
-  border: 1px solid #fda4af;
-  box-shadow: 0 2px 8px rgba(220, 29, 71, 0.14);
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.14);
 }
 .busy-stat .stat-value,
 .order-stat .stat-value {
-  color: #9f1239;
+  color: #9a3412;
 }
 .busy-stat .stat-label,
 .order-stat .stat-label {
-  color: #DC1D47;
+  color: #c2410c;
   font-weight: 600;
 }
 .busy-stat:hover,
 .order-stat:hover {
-  border-color: #DC1D47;
-  background: #fff1f2;
+  border-color: #ea580c;
+  background: #fff7ed;
 }
 
 /* Active */
@@ -403,34 +403,34 @@
   background: #eff6ff;
 }
 
-/* Inactive */
+/* Inactive (Crimson/Rose Red) */
 .inactive-stat {
-  background: linear-gradient(135deg, #fff7ed 0%, #fffbeb 100%);
-  border-color: #fed7aa;
-  border-left: 4px solid #ea580c;
+  background: linear-gradient(135deg, #fff1f2 0%, #f8fafc 100%);
+  border-color: #fecdd3;
+  border-left: 4px solid #DC1D47;
 }
 :host-context([dir="rtl"]) .inactive-stat {
-  border-left: 1px solid #fed7aa;
-  border-right: 4px solid #ea580c;
+  border-left: 1px solid #fecdd3;
+  border-right: 4px solid #DC1D47;
 }
 .inactive-icon,
 .absent-icon {
-  background: #ffedd5;
-  color: #c2410c;
-  border: 1px solid #fdba74;
-  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.14);
+  background: #ffe4e6;
+  color: #DC1D47;
+  border: 1px solid #fda4af;
+  box-shadow: 0 2px 8px rgba(220, 29, 71, 0.14);
 }
 .inactive-stat .stat-value {
-  color: #9a3412;
+  color: #9f1239;
 }
 .inactive-stat .stat-label {
-  color: #c2410c;
+  color: #DC1D47;
   font-weight: 600;
 }
 .inactive-stat:hover,
 .absent-stat:hover {
-  border-color: #ea580c;
-  background: #fff7ed;
+  border-color: #DC1D47;
+  background: #fff1f2;
 }
 
 .stat-info {

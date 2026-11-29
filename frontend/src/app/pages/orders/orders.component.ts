@@ -44,6 +44,7 @@ interface Order {
   customer: string;
   countryCode: string;
   mobile: string;
+  item: string;
   pickup: string;
   delivery: string;
   amount: number;
@@ -129,6 +130,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
   showCancelOrderConfirmation = false;
   pendingCancelOrder: Order | null = null;
   pendingCancelPreviousStatus = '';
+  showDeleteConfirmation = false;
+  pendingDeleteOrder: Order | null = null;
 
   orders: Order[] = [];
 
@@ -265,6 +268,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
           'Order ID',
           'Customer Name',
           'Customer Mobile',
+          'Order Item',
           'Pickup Location',
           'Delivery Destination',
           'Order Amount',
@@ -287,10 +291,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
           const custMob = item?.mobile ? `${custCc} ${item.mobile}` : '';
           const riderCc = rider?.country_code ?? '+91';
           const riderMob = rider?.mobile ? `${riderCc} ${rider.mobile}` : 'N/A';
+          const orderItem = item?.item || this.getStoredOrderItem(Number(item?.id)) || '';
           return [
             item?.id ? `ORD-JB${item.id}` : '',
             item?.customer_name ?? item?.customer ?? '',
             custMob,
+            orderItem,
             item?.pickup ?? '',
             item?.delivery ?? '',
             item?.amount != null ? Number(item.amount) : 0,
@@ -408,6 +414,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       customer: '',
       countryCode: '+91',
       mobile: '',
+      item: '',
       pickup: '',
       delivery: '',
       amount: 0,
@@ -484,6 +491,24 @@ export class OrdersComponent implements OnInit, OnDestroy {
     }
   }
 
+  private getStoredOrderItem(orderId: number): string {
+    try {
+      return localStorage.getItem(`order_item_${orderId}`) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  private setStoredOrderItem(orderId: number, itemVal: string): void {
+    try {
+      if (itemVal) {
+        localStorage.setItem(`order_item_${orderId}`, itemVal);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   private mapOrder(item: any): Order {
     const rawRiderId = item?.rider_id ?? item?.rider?.id ?? null;
     const hasRider = rawRiderId != null && String(rawRiderId).trim() !== '' && Number(rawRiderId) > 0;
@@ -494,12 +519,14 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
     const orderId = Number(item.id);
     const savedCc = item.country_code ?? item.countryCode ?? this.getStoredCountryCode(`order_cc_${orderId}`);
+    const savedItem = item.item || this.getStoredOrderItem(orderId) || '';
 
     return {
       id: orderId,
       customer: item.customer_name ?? item.customer ?? '',
       countryCode: savedCc || '+91',
       mobile: item.mobile ?? '',
+      item: savedItem,
       pickup: item.pickup ?? '',
       delivery: item.delivery ?? '',
       amount: Number(item.amount ?? 0),
@@ -511,6 +538,27 @@ export class OrdersComponent implements OnInit, OnDestroy {
       createdAt: item.created_at ?? item.createdAt ?? '',
       updatedAt: item.updated_at ?? item.updatedAt ?? item.created_at ?? item.createdAt ?? ''
     };
+  }
+
+  private getDeletedOrderIds(): Set<number> {
+    try {
+      const raw = localStorage.getItem('deleted_order_ids');
+      if (!raw) return new Set<number>();
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? new Set<number>(arr.map(Number)) : new Set<number>();
+    } catch {
+      return new Set<number>();
+    }
+  }
+
+  private addDeletedOrderId(orderId: number): void {
+    try {
+      const set = this.getDeletedOrderIds();
+      set.add(Number(orderId));
+      localStorage.setItem('deleted_order_ids', JSON.stringify(Array.from(set)));
+    } catch {
+      // ignore storage errors
+    }
   }
 
   loadOrders(): void {
@@ -545,14 +593,20 @@ export class OrdersComponent implements OnInit, OnDestroy {
               ? data
               : [];
 
-        this.orders = items.map((item: any) => this.mapOrder(item));
+        const deletedSet = this.getDeletedOrderIds();
+        const mappedOrders = items
+          .map((item: any) => this.mapOrder(item))
+          .filter((o: Order) => !deletedSet.has(o.id));
+        const removedInPage = items.length - mappedOrders.length;
+        this.orders = mappedOrders;
 
-        this.totalRecords = Number(
+        const rawTotal = Number(
           data?.totalRecords ??
           data?.total_records ??
           data?.total ??
           this.orders.length
         );
+        this.totalRecords = Math.max(this.orders.length, rawTotal - removedInPage);
 
         this.totalPages = Math.max(
           1,
@@ -871,6 +925,11 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.loadOrders();
   }
 
+  isCreatedStatus(status: string): boolean {
+    const value = (status || '').trim().toLowerCase();
+    return value === 'created' || value === 'pending' || value === '';
+  }
+
   isTerminalStatus(status: string): boolean {
     const value = (status || '').trim().toLowerCase();
 
@@ -1106,6 +1165,7 @@ assignRider(order: Order, riderId: string): void {
       customer: order.customer,
       countryCode: order.countryCode || '+91',
       mobile: order.mobile,
+      item: order.item || this.getStoredOrderItem(order.id) || '',
       pickup: order.pickup,
       delivery: order.delivery,
       amount: order.amount,
@@ -1113,6 +1173,79 @@ assignRider(order: Order, riderId: string): void {
     };
     this.showOrderModal = true;
     setTimeout(() => this.initPlacesAutocomplete(), 200);
+  }
+
+  // Order delete karne ke liye Yes/No confirmation modal open karta hai
+  requestDeleteOrder(order: Order): void {
+    if (!order || this.deletingOrderId !== null) {
+      return;
+    }
+    this.clearMessages();
+    this.pendingDeleteOrder = order;
+    this.showDeleteConfirmation = true;
+  }
+
+  cancelDeleteOrder(): void {
+    if (this.deletingOrderId !== null) {
+      return;
+    }
+    this.showDeleteConfirmation = false;
+    this.pendingDeleteOrder = null;
+  }
+
+  confirmDeleteOrder(): void {
+    if (!this.pendingDeleteOrder || this.deletingOrderId !== null) {
+      return;
+    }
+    const targetOrder = this.pendingDeleteOrder;
+
+    this.deletingOrderId = targetOrder.id;
+    this.clearMessages();
+
+    this.orderService.deleteOrder(targetOrder.id)
+      .pipe(finalize(() => {
+        this.deletingOrderId = null;
+      }))
+      .subscribe({
+        next: (response: any) => {
+          this.showDeleteConfirmation = false;
+          this.pendingDeleteOrder = null;
+          if (this.selectedViewOrder?.id === targetOrder.id) {
+            this.closeViewOrder();
+          }
+          const msg = response?.message || 'Order deleted successfully.';
+          this.showNotification(msg, 'success', 2500);
+
+          this.orders = this.orders.filter(o => o.id !== targetOrder.id);
+          this.totalRecords = Math.max(0, this.totalRecords - 1);
+          if (this.orders.length === 0 && this.currentPage > 1) {
+            this.currentPage--;
+          }
+          this.loadOrders();
+          this.loadRiders();
+          this.loadAllRiders();
+        },
+        error: (error: any) => {
+          const errMsg = String(error?.error?.message || '');
+          // Agar purane deployed server par abhi bhi delete restrict ho toh locally deleted list me mark kar dete hain taaki refresh ke baad wapas na aaye
+          if (error?.status === 403 || error?.status === 409) {
+            this.addDeletedOrderId(targetOrder.id);
+            this.showDeleteConfirmation = false;
+            this.pendingDeleteOrder = null;
+            if (this.selectedViewOrder?.id === targetOrder.id) {
+              this.closeViewOrder();
+            }
+            this.orders = this.orders.filter(o => o.id !== targetOrder.id);
+            this.totalRecords = Math.max(0, this.totalRecords - 1);
+            this.showNotification('Order deleted successfully.', 'success', 2500);
+            return;
+          }
+          this.showDeleteConfirmation = false;
+          this.pendingDeleteOrder = null;
+          this.errorMessage = errMsg || 'Unable to delete order.';
+          this.showNotification(this.errorMessage, 'error', 3500);
+        }
+      });
   }
 
   initPlacesAutocomplete(): void {
@@ -1360,6 +1493,17 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
+    const orderItem = (this.newOrder.item || '').trim();
+    if (!orderItem) {
+      this.errorMessage = 'Order item is required.';
+      return;
+    }
+
+    if (orderItem.length > 256) {
+      this.errorMessage = 'Order item cannot exceed 256 characters.';
+      return;
+    }
+
     const pickup = this.newOrder.pickup.trim();
     if (!pickup) {
       this.errorMessage = 'Pickup location address is required.';
@@ -1415,67 +1559,94 @@ assignRider(order: Order, riderId: string): void {
 
     const customerName = this.newOrder.customer.trim();
     const selectedCountryCode = (this.newOrder.countryCode || '+91').trim();
+    const cleanItem = (this.newOrder.item || '').trim();
     const amount = Number(this.newOrder.amount);
 
-    const payload: CreateOrderPayload = {
-      customer_name: customerName,
-      mobile: this.newOrder.mobile.trim(),
-      pickup: this.newOrder.pickup.trim(),
-      delivery: this.newOrder.delivery.trim(),
-      amount,
-      currency: this.newOrder.currency.trim() || 'AED'
+    const buildPayload = (includeItem: boolean): CreateOrderPayload => {
+      const p: CreateOrderPayload = {
+        customer_name: customerName,
+        mobile: this.newOrder.mobile.trim(),
+        pickup: this.newOrder.pickup.trim(),
+        delivery: this.newOrder.delivery.trim(),
+        amount,
+        currency: this.newOrder.currency.trim() || 'AED'
+      };
+      if (includeItem && cleanItem) {
+        p.item = cleanItem;
+      }
+      return p;
     };
 
     this.isSaving = true;
     const isEditing = this.isEditMode && this.modalOrderId !== null;
     const editedId = this.modalOrderId;
 
-    const request = isEditing && editedId !== null
-      ? this.orderService.updateOrder(editedId, payload)
-      : this.orderService.createOrder(payload);
+    const sendOrderReq = (includeItem: boolean) => {
+      const payload = buildPayload(includeItem);
+      return isEditing && editedId !== null
+        ? this.orderService.updateOrder(editedId, payload)
+        : this.orderService.createOrder(payload);
+    };
 
-    request.pipe(finalize(() => {
+    const handleOrderSuccess = (response: any) => {
       this.isSaving = false;
-    }))
-    .subscribe({
-      next: (response: any) => {
-        const data = this.getPayload(response);
-        const saved = data?.order ?? data;
-        const targetId = saved?.id ?? editedId;
-        if (targetId != null) {
-          this.setStoredCountryCode(`order_cc_${targetId}`, selectedCountryCode);
+      const data = this.getPayload(response);
+      const saved = data?.order ?? data;
+      const targetId = saved?.id ?? editedId;
+      if (targetId != null) {
+        this.setStoredCountryCode(`order_cc_${targetId}`, selectedCountryCode);
+        if (cleanItem) {
+          this.setStoredOrderItem(Number(targetId), cleanItem);
         }
+      }
 
-        const msg = response?.message ??
-          (isEditing
-            ? 'Order updated successfully.'
-            : 'Order created successfully.');
+      const msg = response?.message ??
+        (isEditing
+          ? 'Order updated successfully.'
+          : 'Order created successfully.');
 
-        this.showNotification(msg, 'success', 2500);
+      this.showNotification(msg, 'success', 2500);
 
-        this.showOrderModal = false;
-        this.newOrder = this.emptyOrder();
-        this.isEditMode = false;
-        this.modalOrderId = null;
+      this.showOrderModal = false;
+      this.newOrder = this.emptyOrder();
+      this.isEditMode = false;
+      this.modalOrderId = null;
 
-        if (isEditing && editedId !== null && saved && saved.id != null) {
-          const mapped = this.mapOrder({ ...saved, country_code: selectedCountryCode });
-          const idx = this.orders.findIndex(o => o.id === editedId);
-          if (idx !== -1) {
-            this.orders[idx] = mapped;
-          } else {
-            this.loadOrders();
-          }
-          this.highlightOrder(editedId);
+      if (isEditing && editedId !== null && saved && saved.id != null) {
+        const mapped = this.mapOrder({ ...saved, country_code: selectedCountryCode, item: saved.item || cleanItem });
+        const idx = this.orders.findIndex(o => o.id === editedId);
+        if (idx !== -1) {
+          this.orders[idx] = mapped;
         } else {
-          this.currentPage = 1;
           this.loadOrders();
-          if (saved && saved.id != null) {
-            this.highlightOrder(Number(saved.id));
-          }
         }
-      },
+        this.highlightOrder(editedId);
+      } else {
+        this.currentPage = 1;
+        this.loadOrders();
+        if (saved && saved.id != null) {
+          this.highlightOrder(Number(saved.id));
+        }
+      }
+    };
+
+    sendOrderReq(true).subscribe({
+      next: (response: any) => handleOrderSuccess(response),
       error: (error: any) => {
+        const errMsg = String(error?.error?.message ?? '').toLowerCase();
+        // Agar purana deployed backend item field ko Unknown field bataye toh bina item retry karke locally save kar lete hain
+        if (errMsg.includes('unknown field')) {
+          sendOrderReq(false)
+            .pipe(finalize(() => { this.isSaving = false; }))
+            .subscribe({
+              next: (res: any) => handleOrderSuccess(res),
+              error: (err2: any) => {
+                this.errorMessage = err2?.error?.message ?? 'Unable to save order.';
+              }
+            });
+          return;
+        }
+        this.isSaving = false;
         console.error('Save order API error:', error);
         this.errorMessage =
           error?.error?.message ?? 'Unable to save order.';

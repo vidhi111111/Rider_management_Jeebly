@@ -368,7 +368,10 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   'change to arabic': 'تغيير إلى العربية',
   'change to english': 'تغيير إلى الإنجليزية',
   'e.g., up16ab1234': 'مثال: UP16AB1234',
-  'please enter a valid vehicle registration number (e.g., up16ab1234).': 'يرجى إدخال رقم تسجيل مركبة صالح (مثال: UP16AB1234).'
+  'please enter a valid vehicle registration number (e.g., up16ab1234).': 'يرجى إدخال رقم تسجيل مركبة صالح (مثال: UP16AB1234).',
+  'item': 'العنصر',
+  'delete order': 'حذف الطلب',
+  'please confirm order deletion.': 'يرجى تأكيد حذف الطلب.'
 };
 
 @Injectable({

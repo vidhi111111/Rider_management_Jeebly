@@ -51,6 +51,11 @@ class OrderCreateSchema(Schema):
         required=True,
         error_messages={"required": "Delivery destination is required."}
     )
+    item = fields.String(
+        required=False,
+        allow_none=True,
+        load_default=""
+    )
     amount = fields.Raw(
         required=True,
         error_messages={"required": "Order amount is required."}
@@ -75,6 +80,13 @@ class OrderCreateSchema(Schema):
         if not valid:
             raise ValidationError(err)
 
+    @validates("item")
+    def validate_item(self, value, **kwargs):
+        if value is not None and str(value).strip():
+            valid, err = validate_general_text(value, "Order item", required=False, max_len=256)
+            if not valid:
+                raise ValidationError(err)
+
     @validates("currency")
     def validate_currency(self, value, **kwargs):
         stripped = str(value or "").strip().upper()
@@ -86,6 +98,7 @@ class OrderCreateSchema(Schema):
         data["customer_name"] = str(data.get("customer_name", "")).strip()
         data["pickup"] = str(data.get("pickup", "")).strip()
         data["delivery"] = str(data.get("delivery", "")).strip()
+        data["item"] = str(data.get("item") or "").strip()
 
         cc = str(data.get("country_code") or "+91").strip() or "+91"
         mobile = str(data.get("mobile") or "").strip()
@@ -204,6 +217,8 @@ def validate_order_payload(data: Dict[str, Any], is_update: bool = False, existi
             merged["pickup"] = existing_order.pickup or ""
         if "delivery" not in merged or merged["delivery"] is None:
             merged["delivery"] = existing_order.delivery or ""
+        if "item" not in merged or merged["item"] is None:
+            merged["item"] = getattr(existing_order, "item", "") or ""
         if "amount" not in merged or merged["amount"] is None:
             merged["amount"] = existing_order.amount if existing_order.amount is not None else 1.0
         if "currency" not in merged or merged["currency"] is None:

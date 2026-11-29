@@ -51,7 +51,8 @@ class OrderRepository:
             value = f"%{search}%"
             conditions = [
                 Order.customer_name.ilike(value),
-                Order.mobile.ilike(value)
+                Order.mobile.ilike(value),
+                Order.item.ilike(value)
             ]
 
             order_prefix = "ORD-JB"
@@ -155,6 +156,7 @@ class OrderRepository:
             mobile=data.get("mobile"),
             pickup=data.get("pickup"),
             delivery=data.get("delivery"),
+            item=data.get("item") or None,
             amount=data.get("amount"),
             currency=data.get("currency", "AED"),
             status="created",

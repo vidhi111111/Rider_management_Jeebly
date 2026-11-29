@@ -83,6 +83,7 @@ class OrderService:
                 "Order ID",
                 "Customer Name",
                 "Customer Mobile",
+                "Order Item",
                 "Pickup Location",
                 "Delivery Destination",
                 "Order Amount",
@@ -111,6 +112,7 @@ class OrderService:
                     f"ORD-JB{o.id}",
                     o.customer_name or "",
                     cust_mobile,
+                    getattr(o, "item", "") or "",
                     o.pickup or "",
                     o.delivery or "",
                     float(o.amount) if o.amount is not None else 0.0,
@@ -178,6 +180,8 @@ class OrderService:
             order.mobile = values["mobile"]
             order.pickup = values["pickup"]
             order.delivery = values["delivery"]
+            if "item" in values and values["item"]:
+                order.item = values["item"]
             order.amount = values["amount"]
             order.currency = values["currency"]
 
@@ -309,5 +313,23 @@ class OrderService:
             current_app.logger.exception("Unable to assign rider to order %s.", order_id)
             return False, "Unable to assign rider.", None, 500
 
+    # Order delete karke assigned rider ki availability refresh kar dete hain
     def delete_order(self, order_id: int) -> Tuple[bool, str, Any, int]:
-        return False, "Order deletion is disabled in Jeebly ORMS. Orders cannot be deleted through the application.", None, 403
+        try:
+            order = self.order_repo.get_by_id(order_id)
+            if order is None:
+                return False, "Order not found.", None, 404
+
+            assigned_rider = order.rider
+            self.order_repo.delete(order)
+            self.order_repo.flush()
+
+            if assigned_rider:
+                refresh_rider_availability(assigned_rider)
+
+            self.order_repo.commit()
+            return True, "Order deleted successfully.", {"id": order_id}, 200
+        except SQLAlchemyError:
+            self.order_repo.rollback()
+            current_app.logger.exception("Unable to delete order.")
+            return False, "Unable to delete order.", None, 500

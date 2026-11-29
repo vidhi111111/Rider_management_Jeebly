@@ -345,6 +345,7 @@
           <tr>
             <th class="th-id">{{ langService.t("ORDER ID") }}</th>
             <th class="th-customer">{{ langService.t("CUSTOMER") }}</th>
+            <th class="th-item">{{ langService.t("ITEM") }}</th>
             <th class="th-pickup">{{ langService.t("PICKUP") }}</th>
             <th class="th-delivery">{{ langService.t("DELIVERY") }}</th>
             <th class="th-amount">{{ langService.t("AMOUNT") }}</th>
@@ -379,6 +380,11 @@
                   {{ (order.countryCode || '+91') + ' ' + order.mobile }}
                 </span>
               </div>
+            </td>
+
+            <!-- Order Item -->
+            <td class="address-cell" [title]="order.item || ''">
+              {{ order.item || '—' }}
             </td>
 
             <!-- Pickup -->
@@ -470,7 +476,7 @@
               </div>
             </td>
 
-            <!-- Action Buttons (View & Edit only; Delete Order removed) -->
+            <!-- Action Buttons (View, Edit & Delete only when status is Created) -->
             <td class="actions-cell">
               <div class="action-btn-group">
                 <!-- View Details Button -->
@@ -504,13 +510,28 @@
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                   </svg>
                 </button>
+
+                <!-- Delete Button (Sabhi statuses ke liye enabled) -->
+                <button
+                  type="button"
+                  class="action-icon-btn delete-btn"
+                  (click)="requestDeleteOrder(order)"
+                  [disabled]="deletingOrderId === order.id"
+                  data-tooltip="Delete Order"
+                  aria-label="Delete order"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                </button>
               </div>
             </td>
           </tr>
 
           <!-- Empty State -->
           <tr *ngIf="!isLoading && totalRecords === 0">
-            <td colspan="10" class="empty-table-state">
+            <td colspan="11" class="empty-table-state">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="empty-table-icon">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -743,6 +764,10 @@
             </div>
           </div>
           <div class="detail-row">
+            <span class="detail-label">{{ langService.t("Order Item") }}</span>
+            <strong class="detail-value">{{ selectedViewOrder.item || '—' }}</strong>
+          </div>
+          <div class="detail-row">
             <span class="detail-label">Order Value</span>
             <strong class="detail-value amount-text">
               {{ selectedViewOrder.currency }} {{ selectedViewOrder.amount | number:'1.2-2' }}
@@ -912,7 +937,30 @@
           </small>
         </div>
 
-      
+        <!-- Order Item -->
+        <div class="drawer-field-group mb-3">
+          <label for="orderItem" class="drawer-label">
+            {{ langService.t("Order Item") }} <span class="required-asterisk">*</span>
+          </label>
+          <input
+            id="orderItem"
+            name="item"
+            type="text"
+            class="custom-input"
+            [(ngModel)]="newOrder.item"
+            #orderItem="ngModel"
+            required
+            maxlength="256"
+            [placeholder]="langService.t('Enter item name')"
+          />
+          <small
+            class="text-danger mt-1 d-block"
+            *ngIf="orderItem.invalid && (orderItem.dirty || orderItem.touched)"
+          >
+            Order item is required (maximum 256 characters).
+          </small>
+        </div>
+
         <div class="drawer-field-group mb-3">
           <label for="pickupAddress" class="drawer-label">
             {{ langService.t("Pickup Address") }} <span class="required-asterisk">*</span>
@@ -1152,6 +1200,63 @@
         (click)="confirmCancelOrderStatus()"
       >
         {{ updatingStatusOrderId !== null ? 'Cancelling...' : langService.t('Yes') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 5: Delete Order Confirmation Modal (Only for Created status) -->
+<div
+  *ngIf="showDeleteConfirmation"
+  class="modal-backdrop-custom confirmation-backdrop"
+  (click)="cancelDeleteOrder()"
+>
+  <div
+    class="order-modal confirm-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirmDeleteOrderTitle"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-heading">
+      <div>
+        <h2 id="confirmDeleteOrderTitle">{{ langService.t("Delete Order") }}</h2>
+        <p>{{ langService.t("Please confirm order deletion.") }}</p>
+      </div>
+      <button
+        type="button"
+        class="modal-close"
+        [disabled]="deletingOrderId !== null"
+        (click)="cancelDeleteOrder()"
+        aria-label="Close"
+      >
+        &times;
+      </button>
+    </div>
+
+    <div class="modal-body-custom">
+      <p class="mb-0" *ngIf="pendingDeleteOrder">
+        Are you sure you want to delete order <strong>ORD-JB{{ pendingDeleteOrder.id }}</strong>?
+      </p>
+    </div>
+
+    <div class="modal-footer-custom">
+      <button
+        type="button"
+        class="btn-modal-secondary"
+        [disabled]="deletingOrderId !== null"
+        (click)="cancelDeleteOrder()"
+      >
+        {{ langService.t("No") }}
+      </button>
+
+      <button
+        type="button"
+        class="btn-modal-primary"
+        [disabled]="deletingOrderId !== null"
+        (click)="confirmDeleteOrder()"
+      >
+        {{ deletingOrderId !== null ? 'Deleting...' : langService.t('Yes') }}
       </button>
     </div>
   </div>
