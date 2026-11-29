@@ -1481,40 +1481,9 @@ assignRider(order: Order, riderId: string): void {
       });
   }
 
-  async initPlacesAutocomplete(): Promise<void> {
-    await loadGoogleMapsSdk();
-    if (typeof google !== 'undefined' && google?.maps?.places) {
-      try {
-        const pickupInput = document.getElementById('pickupAddress') as HTMLInputElement;
-        const deliveryInput = document.getElementById('deliveryAddress') as HTMLInputElement;
-
-        if (pickupInput && !(pickupInput as any)._autocompleteInitialized) {
-          const pickupAuto = new google.maps.places.Autocomplete(pickupInput);
-          (pickupInput as any)._autocompleteInitialized = true;
-          pickupAuto.addListener('place_changed', () => {
-            const place = pickupAuto.getPlace();
-            if (place?.formatted_address) {
-              this.newOrder.pickup = place.name || place.formatted_address;
-            }
-            this.applyGooglePlaceComponents(place, 'pickup');
-          });
-        }
-
-        if (deliveryInput && !(deliveryInput as any)._autocompleteInitialized) {
-          const deliveryAuto = new google.maps.places.Autocomplete(deliveryInput);
-          (deliveryInput as any)._autocompleteInitialized = true;
-          deliveryAuto.addListener('place_changed', () => {
-            const place = deliveryAuto.getPlace();
-            if (place?.formatted_address) {
-              this.newOrder.delivery = place.name || place.formatted_address;
-            }
-            this.applyGooglePlaceComponents(place, 'delivery');
-          });
-        }
-      } catch (e) {
-        console.warn('Google Places autocomplete init warning:', e);
-      }
-    }
+  initPlacesAutocomplete(): void {
+    // Google Maps JS widget disabled to prevent "This page can't load Google Maps correctly" billing popup;
+    // Pin Code autofill and Country -> State -> City cascading work seamlessly via REST APIs.
   }
 
   private applyGooglePlaceComponents(place: any, target: 'pickup' | 'delivery'): void {

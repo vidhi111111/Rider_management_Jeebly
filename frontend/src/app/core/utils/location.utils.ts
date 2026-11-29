@@ -231,42 +231,11 @@ export const COUNTRY_LOCATION_DATA: CountryLocationData[] = [
   }
 ];
 
-let googleMapsScriptPromise: Promise<boolean> | null = null;
-
-// Google Maps JS SDK (Places + Geocoder) ko dynamically load karta hai jab googleMapsApiKey configured ho
+// Note: Browser me Google Maps JS SDK (<script src="https://maps.googleapis.com/maps/api/js...">) inject nahi karte
+// kyunki agar Google Cloud project par Billing active na ho toh Google Maps page par "This page can't load Google Maps correctly" popup dikha deta hai.
+// Isliye hum REST Geocoding API + Free Postal/Geocoding APIs use karte hain jisse kabhi popup error nahi aata.
 export function loadGoogleMapsSdk(): Promise<boolean> {
-  if (typeof window === 'undefined') {
-    return Promise.resolve(false);
-  }
-  if (typeof google !== 'undefined' && google?.maps) {
-    return Promise.resolve(true);
-  }
-  const apiKey = (environment.googleMapsApiKey || '').trim();
-  if (!apiKey) {
-    return Promise.resolve(false);
-  }
-  if (googleMapsScriptPromise) {
-    return googleMapsScriptPromise;
-  }
-
-  googleMapsScriptPromise = new Promise<boolean>(resolve => {
-    const existing = document.getElementById('google-maps-sdk-script');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(true));
-      existing.addEventListener('error', () => resolve(false));
-      return;
-    }
-    const script = document.createElement('script');
-    script.id = 'google-maps-sdk-script';
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
-
-  return googleMapsScriptPromise;
+  return Promise.resolve(false);
 }
 
 export function getCountryLocation(countryName: string): CountryLocationData {
