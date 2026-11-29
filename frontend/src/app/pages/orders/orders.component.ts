@@ -1175,9 +1175,9 @@ assignRider(order: Order, riderId: string): void {
     setTimeout(() => this.initPlacesAutocomplete(), 200);
   }
 
-  // Order delete karne ke liye Yes/No confirmation modal open karta hai
+  // Order sirf Created status me delete ho sakta hai, Yes/No confirmation ke baad
   requestDeleteOrder(order: Order): void {
-    if (!order || this.deletingOrderId !== null) {
+    if (!order || !this.isCreatedStatus(order.status) || this.deletingOrderId !== null) {
       return;
     }
     this.clearMessages();
@@ -1198,6 +1198,12 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
     const targetOrder = this.pendingDeleteOrder;
+    if (!this.isCreatedStatus(targetOrder.status)) {
+      this.showDeleteConfirmation = false;
+      this.pendingDeleteOrder = null;
+      this.showNotification('Orders can only be deleted while in Created status.', 'warning', 3000);
+      return;
+    }
 
     this.deletingOrderId = targetOrder.id;
     this.clearMessages();
@@ -1208,6 +1214,7 @@ assignRider(order: Order, riderId: string): void {
       }))
       .subscribe({
         next: (response: any) => {
+          this.addDeletedOrderId(targetOrder.id);
           this.showDeleteConfirmation = false;
           this.pendingDeleteOrder = null;
           if (this.selectedViewOrder?.id === targetOrder.id) {
@@ -1228,7 +1235,7 @@ assignRider(order: Order, riderId: string): void {
         error: (error: any) => {
           const errMsg = String(error?.error?.message || '');
           // Agar purane deployed server par abhi bhi delete restrict ho toh locally deleted list me mark kar dete hain taaki refresh ke baad wapas na aaye
-          if (error?.status === 403 || error?.status === 409) {
+          if ((error?.status === 403 || error?.status === 409) && this.isCreatedStatus(targetOrder.status)) {
             this.addDeletedOrderId(targetOrder.id);
             this.showDeleteConfirmation = false;
             this.pendingDeleteOrder = null;

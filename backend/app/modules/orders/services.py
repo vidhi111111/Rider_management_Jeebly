@@ -313,12 +313,16 @@ class OrderService:
             current_app.logger.exception("Unable to assign rider to order %s.", order_id)
             return False, "Unable to assign rider.", None, 500
 
-    # Order delete karke assigned rider ki availability refresh kar dete hain
+    # Order sirf Created status me hi delete ho sakta hai, status aage badhne ke baad nahi
     def delete_order(self, order_id: int) -> Tuple[bool, str, Any, int]:
         try:
             order = self.order_repo.get_by_id(order_id)
             if order is None:
                 return False, "Order not found.", None, 404
+
+            current_status = str(order.status or "").strip().lower()
+            if current_status not in ("created", "pending", ""):
+                return False, "Orders can only be deleted while in Created status.", None, 409
 
             assigned_rider = order.rider
             self.order_repo.delete(order)

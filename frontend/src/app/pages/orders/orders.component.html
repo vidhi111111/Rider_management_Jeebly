@@ -511,8 +511,9 @@
                   </svg>
                 </button>
 
-                <!-- Delete Button (Sabhi statuses ke liye enabled) -->
+                <!-- Delete Button (Sirf Created status par hi dikhega, status change hote hi gayab ho jayega) -->
                 <button
+                  *ngIf="isCreatedStatus(order.status)"
                   type="button"
                   class="action-icon-btn delete-btn"
                   (click)="requestDeleteOrder(order)"
