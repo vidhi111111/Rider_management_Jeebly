@@ -887,6 +887,7 @@
             required
             minlength="2"
             maxlength="128"
+            (input)="onCustomerNameInput($event)"
             placeholder="Enter full customer name"
           />
           <small
@@ -1018,32 +1019,33 @@
               </div>
             </div>
 
-            <!-- Pickup Pin Code / ZIP (Autofills State & City) -->
+            <!-- Pickup Pin Code / Postal Code (Country-Based Dynamic Validation & Autofill) -->
             <div class="drawer-field-group">
               <label for="pickupPincode" class="drawer-sublabel">
-                {{ langService.t("ZIP / Pin Code") }} <span class="required-asterisk">*</span>
+                <span>
+                  {{ langService.t(pickupPostalRule.label) }}
+                  <span class="required-asterisk" *ngIf="pickupPostalRule.required">*</span>
+                </span>
                 <span *ngIf="isLookingUpPickupPin" class="pin-lookup-badge">Autofilling...</span>
               </label>
               <input
                 id="pickupPincode"
                 name="pickupPincode"
                 type="text"
-                inputmode="numeric"
+                [attr.inputmode]="pickupPostalRule.numericOnly ? 'numeric' : 'text'"
                 class="custom-input"
                 [(ngModel)]="newOrder.pickupPincode"
-                #pickupPinCtrl="ngModel"
-                required
-                minlength="4"
-                maxlength="6"
-                (keydown)="onMobileKeydown($event)"
+                [required]="pickupPostalRule.required"
+                [attr.maxlength]="pickupPostalRule.maxLen"
                 (input)="onPickupPincodeInput($event)"
-                placeholder="e.g. 140401"
+                (blur)="onPickupPincodeBlur()"
+                [placeholder]="pickupPostalRule.placeholder"
               />
               <small
                 class="text-danger mt-1 d-block"
-                *ngIf="pickupPinCtrl.invalid && (pickupPinCtrl.dirty || pickupPinCtrl.touched)"
+                *ngIf="pickupPostalTouched && pickupPostalError"
               >
-                Pin code is required.
+                {{ pickupPostalError }}
               </small>
             </div>
 
@@ -1169,32 +1171,33 @@
               </div>
             </div>
 
-            <!-- Delivery Pin Code / ZIP (Autofills State & City) -->
+            <!-- Delivery Pin Code / Postal Code (Country-Based Dynamic Validation & Autofill) -->
             <div class="drawer-field-group">
               <label for="deliveryPincode" class="drawer-sublabel">
-                {{ langService.t("ZIP / Pin Code") }} <span class="required-asterisk">*</span>
+                <span>
+                  {{ langService.t(deliveryPostalRule.label) }}
+                  <span class="required-asterisk" *ngIf="deliveryPostalRule.required">*</span>
+                </span>
                 <span *ngIf="isLookingUpDeliveryPin" class="pin-lookup-badge">Autofilling...</span>
               </label>
               <input
                 id="deliveryPincode"
                 name="deliveryPincode"
                 type="text"
-                inputmode="numeric"
+                [attr.inputmode]="deliveryPostalRule.numericOnly ? 'numeric' : 'text'"
                 class="custom-input"
                 [(ngModel)]="newOrder.deliveryPincode"
-                #deliveryPinCtrl="ngModel"
-                required
-                minlength="4"
-                maxlength="6"
-                (keydown)="onMobileKeydown($event)"
+                [required]="deliveryPostalRule.required"
+                [attr.maxlength]="deliveryPostalRule.maxLen"
                 (input)="onDeliveryPincodeInput($event)"
-                placeholder="e.g. 160017"
+                (blur)="onDeliveryPincodeBlur()"
+                [placeholder]="deliveryPostalRule.placeholder"
               />
               <small
                 class="text-danger mt-1 d-block"
-                *ngIf="deliveryPinCtrl.invalid && (deliveryPinCtrl.dirty || deliveryPinCtrl.touched)"
+                *ngIf="deliveryPostalTouched && deliveryPostalError"
               >
-                Pin code is required.
+                {{ deliveryPostalError }}
               </small>
             </div>
 
@@ -1328,7 +1331,7 @@
         <button
           type="submit"
           class="btn-drawer-primary"
-          [disabled]="isSaving || orderForm.invalid"
+          [disabled]="isSaving || orderForm.invalid || !!pickupPostalError || !!deliveryPostalError"
         >
           <span *ngIf="isSaving" class="spinner-border spinner-border-sm me-2"></span>
           {{ isSaving ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? langService.t('Update') : langService.t('Create')) }}

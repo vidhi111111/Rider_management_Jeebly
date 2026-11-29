@@ -17,7 +17,31 @@ export const COUNTRY_OPTIONS: CountryOption[] = [
   { code: '+966', name: 'Saudi Arabia (+966)', nameAr: 'السعودية (+966)', minDigits: 9, maxDigits: 10 }
 ];
 
-export const PERSON_NAME_REGEX = /^[\p{L}][\p{L}\s\-'.]*$/u;
+export const PERSON_NAME_REGEX = /^[\p{L}][\p{L}\s]*$/u;
+
+// Name fields me sirf letters (A-Z, a-z, Arabic etc.) aur single spaces allowed hain, koi digit ya special character nahi
+export const LETTERS_ONLY_NAME_REGEX = /^[\p{L}]+(?:\s+[\p{L}]+)*$/u;
+
+// Typing/paste ke time digits aur special characters turant remove kar deta hai
+export function sanitizeLettersOnlyInput(
+  event: Event,
+  control?: AbstractControl | null,
+  maxLen = 128
+): string {
+  const input = event.target as HTMLInputElement;
+  const cleaned = (input.value || '')
+    .replace(/[^\p{L}\s]/gu, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^\s+/, '')
+    .slice(0, maxLen);
+  if (input.value !== cleaned) {
+    input.value = cleaned;
+  }
+  if (control && control.value !== cleaned) {
+    control.setValue(cleaned, { emitEvent: true });
+  }
+  return cleaned;
+}
 
 export function getCountryRule(code: string | null | undefined): CountryOption {
   const clean = (code || '+91').trim();

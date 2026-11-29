@@ -1,11 +1,13 @@
 import math
+import re
 from typing import Dict, Any, Optional, Tuple
 from marshmallow import Schema, fields, validate, validates, validates_schema, ValidationError, INCLUDE
 from ...common.utils import (
     format_marshmallow_errors,
     validate_person_name,
     validate_general_text,
-    validate_country_and_mobile
+    validate_country_and_mobile,
+    validate_country_postal_code
 )
 from ..riders.schemas import RiderSchema, serialize_rider
 
@@ -67,6 +69,9 @@ class OrderCreateSchema(Schema):
         valid, err = validate_person_name(value, "Customer name")
         if not valid:
             raise ValidationError(err)
+        # Customer name me sirf letters aur spaces allowed hain (no digits / special characters)
+        if not re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+)*", str(value).strip(), flags=re.UNICODE):
+            raise ValidationError("Customer name can contain only letters and spaces (no numbers or special characters).")
 
     @validates("pickup")
     def validate_pickup(self, value, **kwargs):
@@ -99,6 +104,15 @@ class OrderCreateSchema(Schema):
         data["pickup"] = str(data.get("pickup", "")).strip()
         data["delivery"] = str(data.get("delivery", "")).strip()
         data["item"] = str(data.get("item") or "").strip()
+
+        # Optional structured country + postal code validation if provided in payload or embedded in formatted address
+        for prefix, addr_field in [("pickup", "pickup"), ("delivery", "delivery")]:
+            c_name = data.get(f"{prefix}_country")
+            p_code = data.get(f"{prefix}_pincode")
+            if c_name is not None and p_code is not None:
+                ok_pin, pin_err, _ = validate_country_postal_code(c_name, p_code)
+                if not ok_pin:
+                    raise ValidationError(pin_err, field_name=addr_field)
 
         cc = str(data.get("country_code") or "+91").strip() or "+91"
         mobile = str(data.get("mobile") or "").strip()

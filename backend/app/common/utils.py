@@ -19,10 +19,68 @@ COUNTRY_RULES: Dict[str, Dict[str, Any]] = {
 }
 
 # Person name me numbers aur special symbols allow nahi hain, sirf letters (Arabic/English) aur spaces chalenge
-INVALID_NAME_CHARS_RE = re.compile(r"[0-9<>{}\[\]$%^&*=+|\\/?!@#~\";:,_()]+")
+INVALID_NAME_CHARS_RE = re.compile(r"[^\w\s]|[0-9_]", flags=re.UNICODE)
 
 # Standard Indian vehicle registration format (jaise UP16AB1234, DL8CAF1234, HR26DK1234, MH12DE1433)
 INDIAN_VEHICLE_NUMBER_RE = re.compile(r"^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4}$")
+
+# Country-wise Postal Code Validation Configuration
+COUNTRY_POSTAL_RULES: Dict[str, Dict[str, Any]] = {
+    "india": {
+        "required": True,
+        "regex": re.compile(r"^[1-9][0-9]{5}$"),
+        "error": "Please enter a valid 6-digit Indian Pincode (cannot start with 0, e.g., 110001)."
+    },
+    "usa": {
+        "required": True,
+        "regex": re.compile(r"^\d{5}(-\d{4})?$"),
+        "error": "Please enter a valid US ZIP Code (e.g., 10001 or 10001-1234)."
+    },
+    "uk": {
+        "required": True,
+        "regex": re.compile(r"^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$"),
+        "error": "Please enter a valid UK Postcode (e.g., SW1A 1AA)."
+    },
+    "canada": {
+        "required": True,
+        "regex": re.compile(r"^[A-Z]\d[A-Z]\s?\d[A-Z]\d$"),
+        "error": "Please enter a valid Canadian Postal Code (e.g., K1A 0B1)."
+    },
+    "uae": {
+        "required": False,
+        "regex": re.compile(r"^[A-Z0-9\s\-]{2,10}$"),
+        "error": "Please enter a valid UAE P.O. Box / Postal Code (2–10 alphanumeric characters) or leave blank."
+    },
+    "egypt": {
+        "required": True,
+        "regex": re.compile(r"^\d{5}$"),
+        "error": "Please enter a valid 5-digit Egyptian Postal Code (e.g., 11511)."
+    },
+    "saudi arabia": {
+        "required": True,
+        "regex": re.compile(r"^\d{5}(-\d{4})?$"),
+        "error": "Please enter a valid Saudi Postal Code (e.g., 12211 or 12211-4567)."
+    }
+}
+
+
+def validate_country_postal_code(country: Any, postal_code: Any) -> Tuple[bool, Optional[str], str]:
+    clean_country = str(country or "India").strip().lower()
+    rule = COUNTRY_POSTAL_RULES.get(clean_country)
+    clean_pin = str(postal_code or "").strip().upper()
+
+    if not rule:
+        return True, None, clean_pin
+
+    if not clean_pin:
+        if rule["required"]:
+            return False, rule["error"], ""
+        return True, None, ""
+
+    if not rule["regex"].fullmatch(clean_pin):
+        return False, rule["error"], clean_pin
+
+    return True, None, clean_pin
 
 
 def validate_indian_vehicle_number(value: Any, required: bool = True) -> Tuple[bool, Optional[str], str]:

@@ -15,17 +15,25 @@ import {
   COUNTRY_OPTIONS,
   CountryOption,
   PERSON_NAME_REGEX,
+  LETTERS_ONLY_NAME_REGEX,
+  sanitizeLettersOnlyInput,
   validateNationalMobile,
   blockNonDigitKeydown,
   sanitizeDigitsInput
 } from '../../core/utils/validation.utils';
+// Trigger fresh TypeScript compilation for location.utils module
 import {
   COUNTRY_LOCATION_DATA,
   CountryLocationData,
+  PostalCodeRule,
+  getPostalRuleForCountry,
+  sanitizeCountryPostalInput,
+  validateCountryPostalCode,
   getStatesForCountry,
   getCitiesForState,
   ensureStateAndCityInDataset,
   lookupPostalCode,
+  loadGoogleMapsSdk,
   formatStructuredAddress,
   parseStructuredAddress,
   ParsedStructuredAddress
@@ -91,10 +99,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
   pickupStates: string[] = getStatesForCountry('India');
   pickupCities: string[] = [];
   isLookingUpPickupPin = false;
+  pickupPostalTouched = false;
+  pickupPostalError = '';
 
   deliveryStates: string[] = getStatesForCountry('India');
   deliveryCities: string[] = [];
   isLookingUpDeliveryPin = false;
+  deliveryPostalTouched = false;
+  deliveryPostalError = '';
+
+  get pickupPostalRule(): PostalCodeRule {
+    return getPostalRuleForCountry(this.newOrder.pickupCountry || 'India');
+  }
+
+  get deliveryPostalRule(): PostalCodeRule {
+    return getPostalRuleForCountry(this.newOrder.deliveryCountry || 'India');
+  }
 
   searchText = '';
   selectedStatus = '';
@@ -1196,8 +1216,12 @@ assignRider(order: Order, riderId: string): void {
     this.newOrder = this.emptyOrder();
     this.pickupStates = getStatesForCountry('India');
     this.pickupCities = [];
+    this.pickupPostalTouched = false;
+    this.pickupPostalError = '';
     this.deliveryStates = getStatesForCountry('India');
     this.deliveryCities = [];
+    this.deliveryPostalTouched = false;
+    this.deliveryPostalError = '';
     this.showOrderModal = true;
     setTimeout(() => this.initPlacesAutocomplete(), 200);
   }
@@ -1246,20 +1270,25 @@ assignRider(order: Order, riderId: string): void {
       amount: order.amount,
       currency: order.currency || 'AED'
     };
+    this.pickupPostalTouched = false;
+    this.pickupPostalError = '';
+    this.deliveryPostalTouched = false;
+    this.deliveryPostalError = '';
     this.showOrderModal = true;
     setTimeout(() => this.initPlacesAutocomplete(), 200);
   }
 
-  // Country change hone par usi country ke states populate honge
+  // Country change hone par usi country ke states aur postal code validation rules apply honge
   onPickupCountryChange(countryName: string): void {
     this.newOrder.pickupCountry = countryName;
     this.pickupStates = getStatesForCountry(countryName);
     this.newOrder.pickupState = '';
     this.newOrder.pickupCity = '';
     this.pickupCities = [];
-    if (this.newOrder.pickupPincode.trim().length >= 5) {
-      this.triggerPickupPinLookup(this.newOrder.pickupPincode);
-    }
+    // Clear previous country's postal code or revalidate immediately
+    this.newOrder.pickupPincode = '';
+    this.pickupPostalError = '';
+    this.pickupPostalTouched = false;
   }
 
   // State select karne par usi state ke cities dropdown me aayenge
@@ -1271,12 +1300,27 @@ assignRider(order: Order, riderId: string): void {
     }
   }
 
-  // Pin code enter karne par automatically State aur City autofill ho jayenge
+  onPickupPincodeBlur(): void {
+    this.pickupPostalTouched = true;
+    const check = validateCountryPostalCode(this.newOrder.pickupCountry, this.newOrder.pickupPincode);
+    this.pickupPostalError = check.valid ? '' : check.error;
+  }
+
+  // Country-specific postal code input sanitization + validation + Google Maps / Postal API autofill
   onPickupPincodeInput(event: Event): void {
-    const cleanPin = sanitizeDigitsInput(event, null, 6);
-    this.newOrder.pickupPincode = cleanPin;
-    if (cleanPin.length >= 5) {
-      this.triggerPickupPinLookup(cleanPin);
+    const input = event.target as HTMLInputElement;
+    const cleaned = sanitizeCountryPostalInput(this.newOrder.pickupCountry, input.value);
+    if (input.value !== cleaned) {
+      input.value = cleaned;
+    }
+    this.newOrder.pickupPincode = cleaned;
+    this.pickupPostalTouched = true;
+
+    const check = validateCountryPostalCode(this.newOrder.pickupCountry, cleaned);
+    this.pickupPostalError = check.valid ? '' : check.error;
+
+    if (check.valid && cleaned.length >= 3) {
+      this.triggerPickupPinLookup(cleaned);
     }
   }
 
@@ -1286,9 +1330,6 @@ assignRider(order: Order, riderId: string): void {
     this.isLookingUpPickupPin = false;
 
     if (result.found && this.newOrder.pickupPincode === pin) {
-      if (result.country && result.country !== this.newOrder.pickupCountry) {
-        this.newOrder.pickupCountry = result.country;
-      }
       this.pickupStates = getStatesForCountry(this.newOrder.pickupCountry);
       if (result.state) {
         this.newOrder.pickupState = result.state;
@@ -1306,9 +1347,10 @@ assignRider(order: Order, riderId: string): void {
     this.newOrder.deliveryState = '';
     this.newOrder.deliveryCity = '';
     this.deliveryCities = [];
-    if (this.newOrder.deliveryPincode.trim().length >= 5) {
-      this.triggerDeliveryPinLookup(this.newOrder.deliveryPincode);
-    }
+    // Clear previous country's postal code on country change
+    this.newOrder.deliveryPincode = '';
+    this.deliveryPostalError = '';
+    this.deliveryPostalTouched = false;
   }
 
   onDeliveryStateChange(stateName: string): void {
@@ -1319,11 +1361,26 @@ assignRider(order: Order, riderId: string): void {
     }
   }
 
+  onDeliveryPincodeBlur(): void {
+    this.deliveryPostalTouched = true;
+    const check = validateCountryPostalCode(this.newOrder.deliveryCountry, this.newOrder.deliveryPincode);
+    this.deliveryPostalError = check.valid ? '' : check.error;
+  }
+
   onDeliveryPincodeInput(event: Event): void {
-    const cleanPin = sanitizeDigitsInput(event, null, 6);
-    this.newOrder.deliveryPincode = cleanPin;
-    if (cleanPin.length >= 5) {
-      this.triggerDeliveryPinLookup(cleanPin);
+    const input = event.target as HTMLInputElement;
+    const cleaned = sanitizeCountryPostalInput(this.newOrder.deliveryCountry, input.value);
+    if (input.value !== cleaned) {
+      input.value = cleaned;
+    }
+    this.newOrder.deliveryPincode = cleaned;
+    this.deliveryPostalTouched = true;
+
+    const check = validateCountryPostalCode(this.newOrder.deliveryCountry, cleaned);
+    this.deliveryPostalError = check.valid ? '' : check.error;
+
+    if (check.valid && cleaned.length >= 3) {
+      this.triggerDeliveryPinLookup(cleaned);
     }
   }
 
@@ -1333,9 +1390,6 @@ assignRider(order: Order, riderId: string): void {
     this.isLookingUpDeliveryPin = false;
 
     if (result.found && this.newOrder.deliveryPincode === pin) {
-      if (result.country && result.country !== this.newOrder.deliveryCountry) {
-        this.newOrder.deliveryCountry = result.country;
-      }
       this.deliveryStates = getStatesForCountry(this.newOrder.deliveryCountry);
       if (result.state) {
         this.newOrder.deliveryState = result.state;
@@ -1427,7 +1481,8 @@ assignRider(order: Order, riderId: string): void {
       });
   }
 
-  initPlacesAutocomplete(): void {
+  async initPlacesAutocomplete(): Promise<void> {
+    await loadGoogleMapsSdk();
     if (typeof google !== 'undefined' && google?.maps?.places) {
       try {
         const pickupInput = document.getElementById('pickupAddress') as HTMLInputElement;
@@ -1480,7 +1535,7 @@ assignRider(order: Order, riderId: string): void {
       } else if (types.includes('locality') || types.includes('administrative_area_level_2')) {
         if (!city) city = comp.long_name || '';
       } else if (types.includes('postal_code')) {
-        pincode = String(comp.long_name || '').replace(/[^0-9]/g, '').slice(0, 6);
+        pincode = String(comp.long_name || '').trim();
       }
     }
 
@@ -1493,7 +1548,11 @@ assignRider(order: Order, riderId: string): void {
         this.pickupCities = getCitiesForState(this.newOrder.pickupCountry, state);
       }
       if (city) this.newOrder.pickupCity = city;
-      if (pincode) this.newOrder.pickupPincode = pincode;
+      if (pincode) {
+        this.newOrder.pickupPincode = sanitizeCountryPostalInput(this.newOrder.pickupCountry, pincode);
+        const check = validateCountryPostalCode(this.newOrder.pickupCountry, this.newOrder.pickupPincode);
+        this.pickupPostalError = check.valid ? '' : check.error;
+      }
     } else {
       if (country) this.newOrder.deliveryCountry = country;
       if (state && city) ensureStateAndCityInDataset(this.newOrder.deliveryCountry, state, city);
@@ -1503,7 +1562,11 @@ assignRider(order: Order, riderId: string): void {
         this.deliveryCities = getCitiesForState(this.newOrder.deliveryCountry, state);
       }
       if (city) this.newOrder.deliveryCity = city;
-      if (pincode) this.newOrder.deliveryPincode = pincode;
+      if (pincode) {
+        this.newOrder.deliveryPincode = sanitizeCountryPostalInput(this.newOrder.deliveryCountry, pincode);
+        const check = validateCountryPostalCode(this.newOrder.deliveryCountry, this.newOrder.deliveryPincode);
+        this.deliveryPostalError = check.valid ? '' : check.error;
+      }
     }
   }
 
@@ -1706,8 +1769,8 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    if (!PERSON_NAME_REGEX.test(customerName)) {
-      this.errorMessage = 'Customer name contains invalid characters. Use letters and spaces only.';
+    if (!LETTERS_ONLY_NAME_REGEX.test(customerName)) {
+      this.errorMessage = 'Customer name can contain only letters and spaces (no numbers or special characters).';
       return;
     }
 
@@ -1751,18 +1814,22 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    const pickupPin = (this.newOrder.pickupPincode || '').trim();
-    if (!pickupPin || !/^[0-9]{4,8}$/.test(pickupPin)) {
-      this.errorMessage = 'Valid pickup Pin Code / ZIP is required (4 to 8 digits).';
+    const pickupPinCheck = validateCountryPostalCode(this.newOrder.pickupCountry, this.newOrder.pickupPincode);
+    if (!pickupPinCheck.valid) {
+      this.pickupPostalTouched = true;
+      this.pickupPostalError = pickupPinCheck.error;
+      this.errorMessage = `Pickup: ${pickupPinCheck.error}`;
       return;
     }
+    this.pickupPostalError = '';
+    this.newOrder.pickupPincode = pickupPinCheck.cleaned;
 
     const fullPickup = formatStructuredAddress({
       street: pickupStreet,
       country: this.newOrder.pickupCountry,
       state: this.newOrder.pickupState,
       city: this.newOrder.pickupCity,
-      pincode: pickupPin
+      pincode: pickupPinCheck.cleaned
     });
 
     if (fullPickup.length > 256) {
@@ -1791,18 +1858,22 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    const deliveryPin = (this.newOrder.deliveryPincode || '').trim();
-    if (!deliveryPin || !/^[0-9]{4,8}$/.test(deliveryPin)) {
-      this.errorMessage = 'Valid delivery Pin Code / ZIP is required (4 to 8 digits).';
+    const deliveryPinCheck = validateCountryPostalCode(this.newOrder.deliveryCountry, this.newOrder.deliveryPincode);
+    if (!deliveryPinCheck.valid) {
+      this.deliveryPostalTouched = true;
+      this.deliveryPostalError = deliveryPinCheck.error;
+      this.errorMessage = `Delivery: ${deliveryPinCheck.error}`;
       return;
     }
+    this.deliveryPostalError = '';
+    this.newOrder.deliveryPincode = deliveryPinCheck.cleaned;
 
     const fullDelivery = formatStructuredAddress({
       street: deliveryStreet,
       country: this.newOrder.deliveryCountry,
       state: this.newOrder.deliveryState,
       city: this.newOrder.deliveryCity,
-      pincode: deliveryPin
+      pincode: deliveryPinCheck.cleaned
     });
 
     if (fullDelivery.length > 256) {
@@ -1972,6 +2043,10 @@ assignRider(order: Order, riderId: string): void {
   clearMessages(): void {
     this.successMessage = '';
     this.errorMessage = '';
+  }
+
+  onCustomerNameInput(event: Event): void {
+    this.newOrder.customer = sanitizeLettersOnlyInput(event, null, 128);
   }
 
   onMobileKeydown(event: KeyboardEvent): void {
