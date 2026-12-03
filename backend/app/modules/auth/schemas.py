@@ -2,7 +2,8 @@ from marshmallow import Schema, fields, validates, validates_schema, ValidationE
 from ...common.utils import (
     format_marshmallow_errors,
     validate_person_name,
-    validate_country_and_mobile
+    validate_country_and_mobile,
+    validate_strict_email
 )
 
 
@@ -42,16 +43,16 @@ class RegisterSchema(Schema):
 
     @validates("email")
     def validate_email_field(self, value, **kwargs):
-        stripped = str(value or "").strip()
-        if not stripped:
-            raise ValidationError("Email is required.")
-        if len(stripped) > 120:
-            raise ValidationError("Email cannot exceed 120 characters.")
+        ok, err, _ = validate_strict_email(value)
+        if not ok:
+            raise ValidationError(err)
 
     @validates("password")
     def validate_password(self, value, **kwargs):
         if not value:
             raise ValidationError("Password is required.")
+        if any(ch.isspace() for ch in str(value)):
+            raise ValidationError("Password must not contain spaces.")
         if len(value) < 8:
             raise ValidationError("Password must contain at least 8 characters.")
         if len(value) > 128:
@@ -85,13 +86,16 @@ class LoginSchema(Schema):
 
     @validates("email")
     def validate_email_field(self, value, **kwargs):
-        if not str(value or "").strip():
-            raise ValidationError("Email is required.")
+        ok, err, _ = validate_strict_email(value)
+        if not ok:
+            raise ValidationError(err)
 
     @validates("password")
     def validate_password(self, value, **kwargs):
         if not value:
             raise ValidationError("Password is required.")
+        if any(ch.isspace() for ch in str(value)):
+            raise ValidationError("Password must not contain spaces.")
 
 
 class UserSchema(Schema):

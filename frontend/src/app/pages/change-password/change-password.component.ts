@@ -11,6 +11,12 @@ import {
 import { RouterModule } from '@angular/router';
 import { ProfileService } from '../../core/services/profile.service';
 import { LanguageService } from '../../core/services/language.service';
+import {
+  blockSpaceKeydown,
+  sanitizeNoSpaceInput,
+  noSpacesValidator,
+  scrollToFirstValidationError
+} from '../../core/utils/validation.utils';
 
 function passwordMatchValidator(
   control: AbstractControl
@@ -53,16 +59,25 @@ export class ChangePasswordComponent {
     public langService: LanguageService
   ) {
     this.passwordForm = this.fb.group({
-      current_password: ['', [Validators.required, Validators.maxLength(128)]],
+      current_password: ['', [Validators.required, Validators.maxLength(128), noSpacesValidator()]],
       new_password: ['', [
         Validators.required,
         Validators.minLength(8),
-        Validators.maxLength(128)
+        Validators.maxLength(128),
+        noSpacesValidator()
       ]],
-      confirm_password: ['', [Validators.required, Validators.maxLength(128)]]
+      confirm_password: ['', [Validators.required, Validators.maxLength(128), noSpacesValidator()]]
     }, {
       validators: passwordMatchValidator
     });
+  }
+
+  onPasswordKeydown(event: KeyboardEvent): void {
+    blockSpaceKeydown(event);
+  }
+
+  onPasswordInput(event: Event, controlName: string): void {
+    sanitizeNoSpaceInput(event, this.passwordForm.get(controlName), 128);
   }
 
   changePassword(): void {
@@ -71,6 +86,7 @@ export class ChangePasswordComponent {
 
     if (this.passwordForm.invalid) {
       this.passwordForm.markAllAsTouched();
+      scrollToFirstValidationError('.password-form');
       return;
     }
 

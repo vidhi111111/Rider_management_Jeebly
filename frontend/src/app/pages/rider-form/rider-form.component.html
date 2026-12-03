@@ -25,8 +25,9 @@
     <form *ngIf="!isLoading" [formGroup]="riderForm" (ngSubmit)="saveRider()">
       <div class="form-grid">
         <div class="form-field">
-          <label for="name">{{ langService.t('Full Name') }} <span class="required-asterisk">*</span></label>
+          <label for="name">{{ langService.t('Full Name') }}<span class="required-asterisk">*</span></label>
           <input id="name" type="text" formControlName="name" maxlength="128"
+                 (input)="onNameInput($event)"
                  [placeholder]="langService.t('Enter rider name')">
           <small *ngIf="f.name.touched && f.name.invalid">
             Enter a valid name (2–128 characters, letters and spaces only).
@@ -34,34 +35,36 @@
         </div>
 
         <div class="form-field">
-          <label for="mobile">{{ langService.t('Mobile Number') }} <span class="required-asterisk">*</span></label>
+          <label for="mobile">{{ langService.t('Mobile Number') }}<span class="required-asterisk">*</span></label>
           <div class="phone-input-row">
             <select id="riderFormCountryCode" formControlName="country_code" class="country-code-select" aria-label="Country calling code">
               <option *ngFor="let c of countries" [value]="c.code">
                 {{ langService.isArabic ? c.nameAr : c.name }}
               </option>
             </select>
-            <input id="mobile" type="tel" formControlName="mobile" maxlength="10" inputmode="numeric"
+            <input id="mobile" type="tel" formControlName="mobile" [attr.maxlength]="mobileMaxLength" inputmode="numeric"
                    (keydown)="onMobileKeydown($event)"
                    (input)="onMobileInput($event)"
-                   [placeholder]="langService.t('Enter mobile number')">
+                   [placeholder]="mobileMaxLength === 9 ? 'XXXXXXXXX (9 digits)' : 'XXXXXXXXXX (10 digits)'">
           </div>
           <small *ngIf="f.mobile.touched && f.mobile.invalid">
-            {{ f.mobile.getError('countryMobile') || 'Enter a valid national mobile number (max 10 digits).' }}
+            {{ f.mobile.getError('countryMobile') || 'Enter a valid national mobile number.' }}
           </small>
         </div>
 
         <div class="form-field">
-          <label for="email">{{ langService.t('Email') }} <span class="required-asterisk">*</span></label>
-          <input id="email" type="email" formControlName="email"
+          <label for="email">{{ langService.t('Email') }}<span class="required-asterisk">*</span></label>
+          <input id="email" type="email" formControlName="email" maxlength="120"
+                 (keydown)="onEmailKeydown($event)"
+                 (input)="onEmailInput($event)"
                  [placeholder]="langService.t('Enter email')">
           <small *ngIf="f.email.touched && f.email.invalid">
-            Enter a valid email address.
+            {{ f.email.getError('strictEmail') || 'Enter a valid email address.' }}
           </small>
         </div>
 
         <div class="form-field">
-          <label for="vehicle">{{ langService.t('Vehicle') }} <span class="required-asterisk">*</span></label>
+          <label for="vehicle">{{ langService.t('Vehicle') }}<span class="required-asterisk">*</span></label>
           <select id="vehicle" formControlName="vehicle">
             <option value="Bike">{{ langService.t('Bike') }}</option>
             <option value="Scooter">{{ langService.t('Scooter') }}</option>
@@ -71,7 +74,7 @@
         </div>
 
         <div class="form-field">
-          <label for="vehicle_number">{{ langService.t('Vehicle Number') }} <span class="required-asterisk">*</span></label>
+          <label for="vehicle_number">{{ langService.t('Vehicle Number') }}<span class="required-asterisk">*</span></label>
           <input id="vehicle_number" type="text" formControlName="vehicle_number" maxlength="10"
                  style="text-transform: uppercase"
                  (input)="onVehicleNumberInput($event)"
@@ -85,15 +88,18 @@
         </div>
 
         <div class="form-field">
-          <label for="status">{{ langService.t('Status') }} <span class="required-asterisk">*</span></label>
+          <label for="status">{{ langService.t('Status') }}<span class="required-asterisk">*</span></label>
           <select id="status" formControlName="status">
             <option value="Active">{{ langService.t('Active') }}</option>
             <option value="Inactive">{{ langService.t('Inactive') }}</option>
           </select>
+          <small *ngIf="isBusyRider" style="color: #ea580c;">
+            {{ langService.t('Busy riders cannot be deactivated while they have active assigned orders.') }}
+          </small>
         </div>
 
         <div class="form-field">
-          <label for="date">{{ langService.t('Date') }} <span class="required-asterisk">*</span></label>
+          <label for="date">{{ langService.t('Date') }}<span class="required-asterisk">*</span></label>
           <input id="date" type="date" formControlName="date">
         </div>
       </div>
@@ -103,10 +109,22 @@
           {{ langService.t('Cancel') }}
         </button>
         <button type="submit" class="btn-save"
-                [disabled]="isSaving || riderForm.invalid">
+                [disabled]="isSaving">
           {{ isSaving ? langService.t('Saving...') : (isEditMode ? langService.t('Update') : langService.t('Create')) }}
         </button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Update Confirmation Modal -->
+<div *ngIf="showUpdateConfirmation" style="position:fixed;inset:0;background:rgba(15,23,42,0.5);display:flex;align-items:center;justify-content:center;z-index:2000;" (click)="cancelUpdate()">
+  <div style="background:#fff;border-radius:14px;width:420px;max-width:92vw;padding:24px;box-shadow:0 20px 45px rgba(15,23,42,0.22);" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <h3 style="margin:0 0 8px;color:#163758;font-size:18px;font-weight:700;">{{ langService.t('Confirm Update') }}</h3>
+    <p style="margin:0 0 20px;color:#475569;font-size:14px;">{{ langService.t('Are you sure you want to update this record?') }}</p>
+    <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <button type="button" class="btn-cancel" [disabled]="isSaving" (click)="cancelUpdate()">{{ langService.t('No') }}</button>
+      <button type="button" class="btn-save" [disabled]="isSaving" (click)="confirmUpdate()">{{ langService.t('Yes') }}</button>
+    </div>
   </div>
 </div>

@@ -8,19 +8,23 @@ import {
 } from '@angular/forms';
 import { ProfileService } from '../../core/services/profile.service';
 import { LanguageService } from '../../core/services/language.service';
+import { ToastComponent, ToastType } from '../../shared/toast/toast.component';
 import {
   COUNTRY_OPTIONS,
   CountryOption,
+  getMobileMaxLength,
   personNameValidator,
+  sanitizeLettersOnlyInput,
   countryMobileGroupValidator,
   blockNonDigitKeydown,
-  sanitizeDigitsInput
+  sanitizeDigitsInput,
+  scrollToFirstValidationError
 } from '../../core/utils/validation.utils';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, ToastComponent],
   templateUrl: './profile.component.html',
   styleUrls: ['./profile.component.css']
 })
@@ -33,11 +37,17 @@ export class ProfileComponent implements OnInit {
   successMessage = '';
   errorMessage = '';
 
+  toastMessage = '';
+  toastType: ToastType = 'success';
+  showToast = false;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
   userEmail = '';
   userName = '';
 
   avatarPreview: string | null = null;
   isFieldsUpdated = false;
+  showUpdateConfirmation = false;
   readonly countries: CountryOption[] = COUNTRY_OPTIONS;
 
   constructor(
@@ -59,13 +69,27 @@ export class ProfileComponent implements OnInit {
       country_code: ['+91', [Validators.required]],
       mobile: ['', [
         Validators.required,
-        Validators.pattern(/^[0-9]{1,10}$/)
+        Validators.pattern(/^[0-9]{9,10}$/)
       ]]
     }, {
       validators: countryMobileGroupValidator('country_code', 'mobile')
     });
 
+    this.profileForm.get('country_code')?.valueChanges.subscribe(cc => {
+      const maxLen = getMobileMaxLength(cc);
+      const mobCtrl = this.profileForm.get('mobile');
+      const cleaned = String(mobCtrl?.value || '').replace(/[^0-9]/g, '').slice(0, maxLen);
+      if (mobCtrl && mobCtrl.value !== cleaned) {
+        mobCtrl.setValue(cleaned);
+      }
+      this.profileForm.updateValueAndValidity();
+    });
+
     this.loadProfile();
+  }
+
+  get mobileMaxLength(): number {
+    return getMobileMaxLength(this.profileForm?.get('country_code')?.value);
   }
 
   loadProfile(): void {
@@ -182,9 +206,25 @@ export class ProfileComponent implements OnInit {
 
     if (this.profileForm.invalid) {
       this.profileForm.markAllAsTouched();
+      scrollToFirstValidationError('.profile-form-section');
       return;
     }
 
+    this.showUpdateConfirmation = true;
+  }
+
+  cancelUpdateProfile(): void {
+    if (this.updatingProfile) return;
+    this.showUpdateConfirmation = false;
+  }
+
+  confirmUpdateProfile(): void {
+    if (this.updatingProfile) return;
+    this.showUpdateConfirmation = false;
+    this.executeUpdateProfile();
+  }
+
+  private executeUpdateProfile(): void {
     this.updatingProfile = true;
 
     const selectedCc = String(this.profileForm.value.country_code || '+91').trim();
@@ -233,14 +273,16 @@ export class ProfileComponent implements OnInit {
         });
 
         this.triggerFieldHighlight();
-        this.successMessage =
-          response?.message || 'Profile updated successfully.';
+        const msg = response?.message || 'Profile updated successfully.';
+        this.successMessage = '';
+        this.showNotification(msg, 'success', 3000);
 
         this.updatingProfile = false;
       },
       error: (error) => {
         this.errorMessage =
           error?.error?.message || 'Unable to update profile.';
+        this.showNotification(this.errorMessage, 'error', 3000);
         this.updatingProfile = false;
       }
     });
@@ -287,11 +329,37 @@ export class ProfileComponent implements OnInit {
     this.errorMessage = '';
   }
 
+  showNotification(message: string, type: ToastType = 'success', durationMs = 3000): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.toastMessage = this.langService.t(message);
+    this.toastType = type;
+    this.showToast = true;
+    this.toastTimer = setTimeout(() => {
+      this.dismissToast();
+    }, durationMs);
+  }
+
+  dismissToast(): void {
+    this.showToast = false;
+    this.toastMessage = '';
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+  }
+
+  onNameInput(event: Event): void {
+    sanitizeLettersOnlyInput(event, this.profileForm.get('name'), 128);
+  }
+
   onMobileKeydown(event: KeyboardEvent): void {
     blockNonDigitKeydown(event);
   }
 
   onMobileInput(event: Event): void {
-    sanitizeDigitsInput(event, this.profileForm.get('mobile'), 10);
+    sanitizeDigitsInput(event, this.profileForm.get('mobile'), this.mobileMaxLength);
   }
 }

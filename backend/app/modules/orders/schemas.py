@@ -95,8 +95,8 @@ class OrderCreateSchema(Schema):
     @validates("currency")
     def validate_currency(self, value, **kwargs):
         stripped = str(value or "").strip().upper()
-        if not stripped or len(stripped) > 10:
-            raise ValidationError("Invalid currency.")
+        if stripped not in {"AED", "INR"}:
+            raise ValidationError("Only AED and INR currencies are supported.")
 
     @validates_schema(skip_on_field_errors=True)
     def clean_payload(self, data, **kwargs):
@@ -127,12 +127,15 @@ class OrderCreateSchema(Schema):
 
         amount_raw = data.get("amount")
         if amount_raw is not None and str(amount_raw).strip() != "":
+            amt_str = str(amount_raw).strip()
+            if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?", amt_str):
+                raise ValidationError("Order amount must contain numeric digits only.", field_name="amount")
             try:
-                amt = float(amount_raw)
+                amt = float(amt_str)
                 if not math.isfinite(amt) or amt <= 0:
                     raise ValidationError("Amount must be greater than 0.", field_name="amount")
-                if amt > 999999999.99:
-                    raise ValidationError("Amount cannot exceed 999,999,999.99.", field_name="amount")
+                if amt > 99999999999:
+                    raise ValidationError("Order amount cannot exceed 99,999,999,999.", field_name="amount")
                 data["amount"] = round(amt, 2)
             except (TypeError, ValueError):
                 raise ValidationError("Amount must be a valid positive number.", field_name="amount")

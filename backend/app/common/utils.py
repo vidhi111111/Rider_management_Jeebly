@@ -9,14 +9,36 @@ MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 128
 MAX_NATIONAL_MOBILE_DIGITS = 10
 
+# Sirf India (+91) aur United Arab Emirates (+971) supported hain
 COUNTRY_RULES: Dict[str, Dict[str, Any]] = {
     "+91": {"name": "India", "min_len": 10, "max_len": 10},
-    "+971": {"name": "UAE", "min_len": 9, "max_len": 10},
-    "+20": {"name": "Egypt", "min_len": 10, "max_len": 10},
-    "+1": {"name": "USA", "min_len": 10, "max_len": 10},
-    "+44": {"name": "UK", "min_len": 10, "max_len": 10},
-    "+966": {"name": "Saudi Arabia", "min_len": 9, "max_len": 10},
+    "+971": {"name": "United Arab Emirates", "min_len": 9, "max_len": 9},
 }
+
+INDIA_MOBILE_RE = re.compile(r"^[6-9][0-9]{9}$")
+UAE_MOBILE_RE = re.compile(r"^[1-9][0-9]{8}$")
+STRICT_EMAIL_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9._+-]*[A-Za-z0-9])?@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$"
+)
+
+
+def validate_strict_email(value: Any) -> Tuple[bool, Optional[str], str]:
+    raw = str(value or "")
+    if not raw.strip():
+        return False, "Email is required.", ""
+    if re.search(r"\s", raw):
+        return False, "Email address must not contain spaces.", raw
+    if "=" in raw:
+        return False, "Email address cannot contain equal signs (=).", raw
+    if "--" in raw:
+        return False, "Email address cannot contain consecutive hyphens (--).", raw
+    if ".." in raw:
+        return False, "Email address cannot contain consecutive dots (..).", raw
+    if len(raw) < 5 or len(raw) > 120:
+        return False, "Email must be between 5 and 120 characters.", raw
+    if not STRICT_EMAIL_RE.fullmatch(raw):
+        return False, "Please enter a valid email address.", raw
+    return True, None, raw.strip().lower()
 
 # Person name me numbers aur special symbols allow nahi hain, sirf letters (Arabic/English) aur spaces chalenge
 INVALID_NAME_CHARS_RE = re.compile(r"[^\w\s]|[0-9_]", flags=re.UNICODE)
@@ -139,16 +161,21 @@ def validate_country_and_mobile(country_code: Any, mobile: Any, required: bool =
     if len(raw_mobile) > MAX_NATIONAL_MOBILE_DIGITS:
         return False, f"National mobile number cannot exceed {MAX_NATIONAL_MOBILE_DIGITS} digits (excluding country code).", code, raw_mobile
 
-    rule = COUNTRY_RULES[code]
-    min_d = rule["min_len"]
-    max_d = min(rule["max_len"], MAX_NATIONAL_MOBILE_DIGITS)
+    if code == "+91":
+        if len(raw_mobile) != 10:
+            return False, "Indian mobile number must be exactly 10 digits.", code, raw_mobile
+        if not INDIA_MOBILE_RE.fullmatch(raw_mobile):
+            return False, "Indian mobile number must start with 6, 7, 8, or 9 (10 digits).", code, raw_mobile
+        return True, None, code, raw_mobile
 
-    if not (min_d <= len(raw_mobile) <= max_d):
-        if min_d == max_d:
-            return False, f"Mobile number for {rule['name']} ({code}) must be exactly {max_d} digits.", code, raw_mobile
-        return False, f"Mobile number for {rule['name']} ({code}) must be between {min_d} and {max_d} digits.", code, raw_mobile
+    if code == "+971":
+        if len(raw_mobile) != 9:
+            return False, "UAE mobile number must be exactly 9 digits (excluding +971).", code, raw_mobile
+        if not UAE_MOBILE_RE.fullmatch(raw_mobile):
+            return False, "UAE mobile number must be 9 digits and cannot start with 0.", code, raw_mobile
+        return True, None, code, raw_mobile
 
-    return True, None, code, raw_mobile
+    return False, "Only India (+91) and United Arab Emirates (+971) are supported.", code, raw_mobile
 
 
 def read_request_data() -> Optional[Dict[str, Any]]:

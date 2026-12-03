@@ -245,7 +245,7 @@
         <h2 class="form-main-title">{{ langService.t('welcomeBack') }}</h2>
       </div>
 
-      <!-- Alerts -->
+      <!-- Alerts (Success only above form; login error displayed below Email & Password fields) -->
       <div *ngIf="loginSuccess" class="alert-banner alert-success" role="alert">
         <svg class="alert-icon" viewBox="0 0 20 20" fill="currentColor">
           <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
@@ -253,19 +253,12 @@
         <span>{{ loginSuccess }}</span>
       </div>
 
-      <div *ngIf="loginError" class="alert-banner alert-danger" role="alert">
-        <svg class="alert-icon" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
-        </svg>
-        <span>{{ loginError }}</span>
-      </div>
-
       <!-- Login Form -->
       <form [formGroup]="loginForm" (ngSubmit)="submit()" novalidate class="registration-form">
 
         <!-- Email Address Field -->
         <div class="custom-field-group">
-          <div class="custom-input-box" [class.has-error]="isInvalid('email')">
+          <div class="custom-input-box" [class.has-error]="isInvalid('email') || !!loginError">
             <span class="field-leading-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
@@ -277,6 +270,9 @@
               type="email"
               class="custom-text-input"
               formControlName="email"
+              maxlength="120"
+              (keydown)="onEmailKeydown($event)"
+              (input)="onEmailInput($event)"
               [placeholder]="langService.t('emailPlaceholder')"
               autocomplete="email"
             />
@@ -284,14 +280,14 @@
           <div class="input-error-msg" *ngIf="email?.hasError('required') && (email?.touched || email?.dirty)">
             {{ langService.t('emailRequired') }}
           </div>
-          <div class="input-error-msg" *ngIf="email?.hasError('email') && (email?.touched || email?.dirty)">
-            {{ langService.t('emailInvalid') }}
+          <div class="input-error-msg" *ngIf="!email?.hasError('required') && email?.hasError('email') && (email?.touched || email?.dirty)">
+            {{ email?.getError('strictEmail') || langService.t('emailInvalid') }}
           </div>
         </div>
 
         <!-- Password Field -->
         <div class="custom-field-group">
-          <div class="custom-input-box" [class.has-error]="isInvalid('password')">
+          <div class="custom-input-box" [class.has-error]="isInvalid('password') || !!loginError">
             <span class="field-leading-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
@@ -303,6 +299,9 @@
               [type]="showPassword ? 'text' : 'password'"
               class="custom-text-input"
               formControlName="password"
+              maxlength="128"
+              (keydown)="onPasswordKeydown($event)"
+              (input)="onPasswordInput($event)"
               [placeholder]="langService.t('passwordPlaceholder')"
               autocomplete="current-password"
             />
@@ -325,6 +324,13 @@
           </div>
           <div class="input-error-msg" *ngIf="password?.hasError('required') && (password?.touched || password?.dirty)">
             {{ langService.t('passwordRequired') }}
+          </div>
+          <div class="input-error-msg" *ngIf="!password?.hasError('required') && password?.hasError('space') && (password?.touched || password?.dirty)">
+            Password must not contain spaces.
+          </div>
+          <!-- Login Credential Error directly below Email & Password fields -->
+          <div class="input-error-msg" *ngIf="loginError" role="alert">
+            {{ langService.t(loginError) }}
           </div>
         </div>
 

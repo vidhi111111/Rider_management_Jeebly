@@ -11,12 +11,18 @@ import { ToastComponent, ToastType } from '../../shared/toast/toast.component';
 import {
   COUNTRY_OPTIONS,
   CountryOption,
+  getMobileMaxLength,
   personNameValidator,
+  sanitizeLettersOnlyInput,
+  strictEmailValidator,
+  blockInvalidEmailKeydown,
+  sanitizeEmailInput,
   countryMobileGroupValidator,
   blockNonDigitKeydown,
   sanitizeDigitsInput,
   vehicleNumberValidator,
-  sanitizeVehicleNumberInput
+  sanitizeVehicleNumberInput,
+  scrollToFirstValidationError
 } from '../../core/utils/validation.utils';
 
 type RiderStatus = 'active' | 'inactive';
@@ -94,8 +100,10 @@ export class RidersComponent implements OnInit, OnDestroy {
   showViewModal = false;
   showDeleteDialog = false;
   showCreateConfirmation = false;
+  showUpdateConfirmation = false;
 
   editingRiderId: number | null = null;
+  isEditingBusyRider = false;
   selectedRider: Rider | null = null;
   deletingRider: Rider | null = null;
   togglingRiderIds = new Set<number>();
@@ -135,8 +143,8 @@ export class RidersComponent implements OnInit, OnDestroy {
     this.riderForm = this.fb.group({
       name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(128), personNameValidator()]],
       country_code: ['+91', [Validators.required]],
-      mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{1,10}$/)]],
-      email: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
+      mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{9,10}$/)]],
+      email: ['', [Validators.required, strictEmailValidator()]],
       vehicle: ['Bike', Validators.required],
       vehicle_number: ['', [Validators.required, Validators.maxLength(10), vehicleNumberValidator()]],
       status: ['active', Validators.required],
@@ -146,7 +154,20 @@ export class RidersComponent implements OnInit, OnDestroy {
       validators: countryMobileGroupValidator('country_code', 'mobile')
     });
 
+    this.riderForm.get('country_code')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(cc => {
+      const maxLen = getMobileMaxLength(cc);
+      const mobCtrl = this.riderForm.get('mobile');
+      const cleaned = String(mobCtrl?.value || '').replace(/[^0-9]/g, '').slice(0, maxLen);
+      if (mobCtrl && mobCtrl.value !== cleaned) {
+        mobCtrl.setValue(cleaned);
+      }
+      this.riderForm.updateValueAndValidity();
+    });
+
     this.riderForm.get('status')?.valueChanges.pipe(takeUntil(this.destroy$)).subscribe(status => {
+      if (this.isEditingBusyRider) {
+        return;
+      }
       if (status === 'inactive') {
         this.riderForm.patchValue({ availability: 'unavailable' });
       } else if (status === 'active') {
@@ -156,6 +177,15 @@ export class RidersComponent implements OnInit, OnDestroy {
         }
       }
     });
+  }
+
+  get mobileMaxLength(): number {
+    return getMobileMaxLength(this.riderForm?.get('country_code')?.value);
+  }
+
+  isRiderBusy(rider: Rider | null | undefined): boolean {
+    if (!rider) return false;
+    return this.normalizeAvailability(rider.availability, rider.status) === 'busy';
   }
 
   ngOnInit(): void {
@@ -280,7 +310,17 @@ export class RidersComponent implements OnInit, OnDestroy {
   }
 
   private validateAndFilterDates(): void {
-    if (this.dateFrom && this.dateTo && this.dateFrom > this.dateTo) {
+    if (!this.dateFrom && !this.dateTo) {
+      this.dateRangeError = '';
+      this.currentPage = 1;
+      this.loadRiders();
+      return;
+    }
+    if (!this.dateFrom || !this.dateTo) {
+      this.dateRangeError = '';
+      return;
+    }
+    if (this.dateFrom > this.dateTo) {
       this.dateRangeError = 'Created From date cannot be later than Created To date.';
       return;
     }
@@ -458,9 +498,12 @@ export class RidersComponent implements OnInit, OnDestroy {
     this.dismissToast();
     this.resetImageSelection();
     this.editingRiderId = null;
+    this.isEditingBusyRider = false;
     this.showCreateConfirmation = false;
+    this.showUpdateConfirmation = false;
     this.formError = '';
 
+    this.riderForm.get('status')?.enable({ emitEvent: false });
     this.riderForm.reset({
       name: '',
       country_code: '+91',
@@ -482,24 +525,33 @@ export class RidersComponent implements OnInit, OnDestroy {
     this.resetImageSelection();
     this.editingRiderId = rider.id;
     this.showCreateConfirmation = false;
+    this.showUpdateConfirmation = false;
     this.currentImageUrl = rider.profile_image || null;
     this.formError = '';
 
     const normStatus = this.normalizeStatus(rider.status);
     const normAvail = normStatus === 'inactive' ? 'unavailable' : this.normalizeAvailability(rider.availability, normStatus);
+    this.isEditingBusyRider = normAvail === 'busy';
     const initialVNum = rider.vehicle_number || this.getStoredVehicleNumber(rider.id);
+    const initialCc = rider.country_code === '+971' ? '+971' : '+91';
 
     this.riderForm.reset({
       name: rider.name || '',
-      country_code: rider.country_code || '+91',
+      country_code: initialCc,
       mobile: rider.mobile || '',
       email: rider.email || '',
       vehicle: rider.vehicle || 'Bike',
       vehicle_number: initialVNum,
-      status: normStatus,
+      status: this.isEditingBusyRider ? 'active' : normStatus,
       availability: normAvail,
       date: rider.date || this.today()
     });
+
+    if (this.isEditingBusyRider) {
+      this.riderForm.get('status')?.disable({ emitEvent: false });
+    } else {
+      this.riderForm.get('status')?.enable({ emitEvent: false });
+    }
 
     this.showRiderModal = true;
     this.isLoading = true;
@@ -524,19 +576,27 @@ export class RidersComponent implements OnInit, OnDestroy {
 
           const dStatus = this.normalizeStatus(details.status);
           const dAvail = dStatus === 'inactive' ? 'unavailable' : this.normalizeAvailability(details.availability, dStatus);
+          this.isEditingBusyRider = dAvail === 'busy';
           const detailedVNum = details.vehicle_number || this.getStoredVehicleNumber(details.id) || initialVNum;
+          const detailedCc = details.country_code === '+971' ? '+971' : '+91';
 
           this.riderForm.patchValue({
             name: details.name || '',
-            country_code: details.country_code || '+91',
+            country_code: detailedCc,
             mobile: details.mobile || '',
             email: details.email || '',
             vehicle: details.vehicle || 'Bike',
             vehicle_number: detailedVNum,
-            status: dStatus,
+            status: this.isEditingBusyRider ? 'active' : dStatus,
             availability: dAvail,
             date: details.date || this.today()
           });
+
+          if (this.isEditingBusyRider) {
+            this.riderForm.get('status')?.disable({ emitEvent: false });
+          } else {
+            this.riderForm.get('status')?.enable({ emitEvent: false });
+          }
         },
         error: error => {
           this.formError = error.error?.message || 'Could not refresh rider details.';
@@ -657,6 +717,21 @@ export class RidersComponent implements OnInit, OnDestroy {
     this.executeSaveRider();
   }
 
+  cancelUpdateRider(): void {
+    if (this.isSaving) {
+      return;
+    }
+    this.showUpdateConfirmation = false;
+  }
+
+  confirmUpdateRider(): void {
+    if (this.isSaving) {
+      return;
+    }
+    this.showUpdateConfirmation = false;
+    this.executeSaveRider();
+  }
+
   saveRider(): void {
     this.riderForm.markAllAsTouched();
     this.formError = '';
@@ -664,6 +739,7 @@ export class RidersComponent implements OnInit, OnDestroy {
     if (this.riderForm.invalid) {
       this.formError = 'Please correct the highlighted fields.';
       this.showNotification(this.formError, 'warning');
+      scrollToFirstValidationError('.rider-drawer');
       return;
     }
 
@@ -676,7 +752,8 @@ export class RidersComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.executeSaveRider();
+    // Update record karne se pehle Yes/No confirmation modal dikhate hain
+    this.showUpdateConfirmation = true;
   }
 
   executeSaveRider(): void {
@@ -817,6 +894,10 @@ export class RidersComponent implements OnInit, OnDestroy {
 
   requestDeleteRider(rider: Rider): void {
     this.closeActionMenu();
+    if (this.isRiderBusy(rider)) {
+      this.showNotification('Busy riders cannot be deleted while they have an active assigned order.', 'warning', 3500);
+      return;
+    }
     this.deletingRider = rider;
     this.showDeleteDialog = true;
     this.errorMessage = '';
@@ -905,7 +986,7 @@ export class RidersComponent implements OnInit, OnDestroy {
     const isCurrentlyActive = this.normalizeStatus(prevStatus) === 'active';
 
     if (isCurrentlyActive && this.normalizeAvailability(prevAvail, prevStatus) === 'busy') {
-      this.showNotification('Cannot set a Busy rider with an active order to Inactive.', 'warning', 3000);
+      this.showNotification('Busy riders cannot be deactivated while they have active assigned orders.', 'warning', 3500);
       return;
     }
 
@@ -1036,12 +1117,24 @@ export class RidersComponent implements OnInit, OnDestroy {
     return (name || 'R').trim().charAt(0).toUpperCase();
   }
 
+  onNameInput(event: Event): void {
+    sanitizeLettersOnlyInput(event, this.riderForm.get('name'), 128);
+  }
+
+  onEmailKeydown(event: KeyboardEvent): void {
+    blockInvalidEmailKeydown(event);
+  }
+
+  onEmailInput(event: Event): void {
+    sanitizeEmailInput(event, this.riderForm.get('email'), 120);
+  }
+
   onMobileKeydown(event: KeyboardEvent): void {
     blockNonDigitKeydown(event);
   }
 
   onMobileInput(event: Event): void {
-    sanitizeDigitsInput(event, this.riderForm.get('mobile'), 10);
+    sanitizeDigitsInput(event, this.riderForm.get('mobile'), this.mobileMaxLength);
   }
 
   onVehicleNumberInput(event: Event): void {

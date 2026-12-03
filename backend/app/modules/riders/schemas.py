@@ -6,7 +6,8 @@ from ...common.utils import (
     format_marshmallow_errors,
     validate_person_name,
     validate_country_and_mobile,
-    validate_indian_vehicle_number
+    validate_indian_vehicle_number,
+    validate_strict_email
 )
 
 VALID_RIDER_STATUSES = [
@@ -75,9 +76,9 @@ class RiderInputSchema(Schema):
 
     @validates("email")
     def validate_email_field(self, value, **kwargs):
-        stripped = str(value or "").strip().lower()
-        if not stripped or "@" not in stripped or "." not in stripped.split("@")[-1] or len(stripped) > 120:
-            raise ValidationError("Enter a valid email address.")
+        ok, err, _ = validate_strict_email(value)
+        if not ok:
+            raise ValidationError(err)
 
     @validates("vehicle")
     def validate_vehicle(self, value, **kwargs):

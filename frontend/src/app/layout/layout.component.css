@@ -63,30 +63,24 @@
 .brand {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .brand-link {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
+  flex-shrink: 0;
 }
 
 .brand-logo {
+  height: 42px;
+  width: 118px;
+  min-width: 118px;
+  max-width: 118px;
   object-fit: contain;
   display: block;
-  transition: all 0.25s ease;
-}
-
-.brand-logo.full-logo {
-  height: 44px;
-  width: auto;
-  max-width: 130px;
-}
-
-.brand-logo.compact-logo {
-  height: 38px;
-  width: 38px;
-  border-radius: 8px;
+  flex-shrink: 0;
 }
 
 .header-right {
@@ -678,9 +672,11 @@
     display: none;
   }
 
-  .brand-logo.full-logo {
+  .brand-logo {
     height: 34px;
-    max-width: 92px;
+    width: 96px;
+    min-width: 96px;
+    max-width: 96px;
   }
 
   .profile-avatar,

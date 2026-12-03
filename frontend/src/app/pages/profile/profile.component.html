@@ -1,3 +1,10 @@
+<app-toast
+  [message]="toastMessage"
+  [type]="toastType"
+  [visible]="showToast"
+  (dismissed)="dismissToast()"
+></app-toast>
+
 <div class="profile-page-wrapper">
   <!-- Page Heading -->
   <div class="page-heading">
@@ -127,7 +134,7 @@
           <!-- Name Field -->
           <div class="form-group mb-4">
             <label for="profileName" class="custom-label">
-              {{ langService.t('Full Name') }} <span class="required-asterisk">*</span>
+              {{ langService.t('Full Name') }}<span class="required-asterisk">*</span>
             </label>
             <div class="input-with-icon">
               <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -139,6 +146,7 @@
                 type="text"
                 class="form-control-custom"
                 formControlName="name"
+                (input)="onNameInput($event)"
                 [placeholder]="langService.t('Enter your full name')"
                 maxlength="128"
                 [class.field-updated-highlight]="isFieldsUpdated"
@@ -169,7 +177,7 @@
           <!-- Mobile Field with Country Selector -->
           <div class="form-group mb-4">
             <label for="profileMobile" class="custom-label">
-              {{ langService.t('Mobile Contact Number') }} <span class="required-asterisk">*</span>
+              {{ langService.t('Mobile Contact Number') }}<span class="required-asterisk">*</span>
             </label>
             <div class="phone-input-row">
               <select
@@ -191,8 +199,8 @@
                   type="tel"
                   class="form-control-custom"
                   formControlName="mobile"
-                  placeholder="Enter national mobile number (max 10 digits)"
-                  maxlength="10"
+                  [placeholder]="mobileMaxLength === 9 ? 'XXXXXXXXX (9 digits)' : 'XXXXXXXXXX (10 digits)'"
+                  [attr.maxlength]="mobileMaxLength"
                   inputmode="numeric"
                   (keydown)="onMobileKeydown($event)"
                   (input)="onMobileInput($event)"
@@ -210,7 +218,7 @@
             </div>
             <div class="field-error-msg"
                  *ngIf="profileForm.get('mobile')?.touched && !profileForm.get('mobile')?.hasError('required') && (profileForm.get('mobile')?.hasError('countryMobile') || profileForm.get('mobile')?.hasError('pattern'))">
-              {{ profileForm.get('mobile')?.getError('countryMobile') || 'Please enter a valid mobile number (max 10 national digits).' }}
+              {{ profileForm.get('mobile')?.getError('countryMobile') || 'Please enter a valid mobile number.' }}
             </div>
           </div>
 
@@ -219,7 +227,7 @@
             <button
               type="submit"
               class="btn-save-profile"
-              [disabled]="updatingProfile || profileForm.invalid">
+              [disabled]="updatingProfile">
               <span *ngIf="updatingProfile"
                     class="spinner-border spinner-border-sm me-2"
                     aria-hidden="true"></span>
@@ -230,4 +238,60 @@
       </div>
     </div>
   </ng-container>
+</div>
+
+<!-- Update Profile Confirmation Modal (Solid clean overlay, no Bootstrap opacity conflict) -->
+<div
+  *ngIf="showUpdateConfirmation"
+  style="position:fixed;inset:0;background:rgba(15,23,42,0.52);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:2500;padding:16px;"
+  (click)="cancelUpdateProfile()"
+>
+  <div
+    style="background:#ffffff;opacity:1;border-radius:16px;width:440px;max-width:100%;overflow:hidden;box-shadow:0 24px 54px rgba(15,23,42,0.28);border:1px solid #e2e8f0;"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirmUpdateProfileTitle"
+    (click)="$event.stopPropagation()"
+  >
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;padding:20px 24px 16px;border-bottom:1px solid #f1f5f9;">
+      <div>
+        <h3 id="confirmUpdateProfileTitle" style="margin:0;color:#163758;font-size:18px;font-weight:700;">{{ langService.t('Confirm Update') }}</h3>
+        <p style="margin:4px 0 0;color:#64748b;font-size:13px;">{{ langService.t('Please review before saving changes.') }}</p>
+      </div>
+      <button
+        type="button"
+        style="border:none;background:#f1f5f9;color:#475569;width:32px;height:32px;border-radius:8px;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;"
+        [disabled]="updatingProfile"
+        (click)="cancelUpdateProfile()"
+        aria-label="Close"
+      >
+        &times;
+      </button>
+    </div>
+
+    <div style="padding:20px 24px;">
+      <p style="margin:0;color:#334155;font-size:14.5px;line-height:1.5;">
+        {{ langService.t('Are you sure you want to update this record?') }}
+      </p>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;gap:10px;padding:14px 24px 20px;border-top:1px solid #f1f5f9;background:#f8fafc;">
+      <button
+        type="button"
+        style="padding:9px 20px;border-radius:9px;border:1px solid #cbd5e1;background:#ffffff;color:#163758;font-size:13.5px;font-weight:600;cursor:pointer;"
+        [disabled]="updatingProfile"
+        (click)="cancelUpdateProfile()"
+      >
+        {{ langService.t('No') }}
+      </button>
+      <button
+        type="button"
+        style="padding:9px 22px;border-radius:9px;border:none;background:#DC1D47;color:#ffffff;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(220,29,71,0.28);"
+        [disabled]="updatingProfile"
+        (click)="confirmUpdateProfile()"
+      >
+        {{ updatingProfile ? 'Updating...' : langService.t('Yes') }}
+      </button>
+    </div>
+  </div>
 </div>

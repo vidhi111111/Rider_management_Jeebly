@@ -275,6 +275,12 @@
   box-shadow: 0 0 0 3px rgba(22, 55, 88, 0.12);
 }
 
+.custom-input.invalid,
+.custom-select.invalid {
+  border-color: #DC1D47 !important;
+  box-shadow: 0 0 0 3px rgba(220, 29, 71, 0.12);
+}
+
 .input-icon-wrap {
   position: relative;
   display: flex;

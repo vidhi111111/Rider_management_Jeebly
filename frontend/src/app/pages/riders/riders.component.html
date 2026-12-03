@@ -13,19 +13,6 @@
     </div>
 
     <div class="header-actions">
-      <div class="page-size-wrap">
-        <label for="pageSize">{{ langService.t("Rows per page:") }}</label>
-        <select
-          id="pageSize"
-          [value]="pageSize"
-          (change)="changePageSize($any($event.target).value)">
-          <option value="5">5</option>
-          <option value="10">10</option>
-          <option value="20">20</option>
-          <option value="50">50</option>
-        </select>
-      </div>
-
       <button type="button" class="btn-primary" (click)="openAddRider()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -324,13 +311,14 @@
                     </svg>
                   </button>
 
-                  <!-- Delete Rider Button -->
+                  <!-- Delete Rider Button (Busy riders cannot be deleted) -->
                   <button
                     type="button"
                     class="action-icon-btn delete-btn"
+                    [class.busy-protected-btn]="isRiderBusy(rider)"
                     (click)="requestDeleteRider(rider)"
-                    [attr.data-tooltip]="langService.t('Delete Rider')"
-                    title="Delete Rider"
+                    [attr.data-tooltip]="isRiderBusy(rider) ? langService.t('Busy riders cannot be deleted while they have an active assigned order.') : langService.t('Delete Rider')"
+                    [title]="isRiderBusy(rider) ? 'Busy riders cannot be deleted while they have an active assigned order.' : 'Delete Rider'"
                     aria-label="Delete rider"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -344,7 +332,7 @@
 
           <tr *ngIf="!isLoading && riders.length === 0">
             <td colspan="10" class="empty-state">
-              No riders found. Try changing the search or filters, or add a new rider.
+              {{ langService.t("No matching rider found") }}
             </td>
           </tr>
         </tbody>
@@ -352,13 +340,29 @@
     </div>
 
     <footer class="pagination">
-      <span>
-        Showing {{ firstRecord }}–{{ lastRecord }} of {{ totalRecords }}
-        {{ totalRecords === 1 ? 'rider' : 'riders' }}
-        <span class="page-indicator-text">
-          ({{ langService.t('Page') }} <strong>{{ currentPage }}</strong> {{ langService.t('of') }} <strong>{{ totalPages || 1 }}</strong>)
+      <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+        <div class="page-size-wrap" style="display:flex;align-items:center;gap:8px;">
+          <label for="pageSize">{{ langService.t("Rows per page:") }}</label>
+          <select
+            id="pageSize"
+            style="height:34px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#163758;font-size:13px;font-weight:600;cursor:pointer;"
+            [value]="pageSize"
+            (change)="changePageSize($any($event.target).value)">
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+        </div>
+
+        <span>
+          Showing {{ firstRecord }}–{{ lastRecord }} of {{ totalRecords }}
+          {{ totalRecords === 1 ? 'rider' : 'riders' }}
+          <span class="page-indicator-text">
+            ({{ langService.t('Page') }} <strong>{{ currentPage }}</strong> {{ langService.t('of') }} <strong>{{ totalPages || 1 }}</strong>)
+          </span>
         </span>
-      </span>
+      </div>
 
       <div class="pagination-buttons">
         <button
@@ -463,13 +467,14 @@
 
       <div class="modal-form-grid">
         <div class="form-field">
-          <label for="riderName">{{ langService.t("Full Name") }} <span class="required-asterisk">*</span></label>
+          <label for="riderName">{{ langService.t("Full Name") }}<span class="required-asterisk">*</span></label>
 
           <input
             id="riderName"
             type="text"
             formControlName="name"
             maxlength="128"
+            (input)="onNameInput($event)"
             placeholder="Enter full name"
             autocomplete="name"
             [class.invalid]="f['name'].touched && f['name'].invalid">
@@ -500,7 +505,7 @@
         </div>
 
         <div class="form-field">
-          <label for="riderMobile">{{ langService.t("Mobile Number") }} <span class="required-asterisk">*</span></label>
+          <label for="riderMobile">{{ langService.t("Mobile Number") }}<span class="required-asterisk">*</span></label>
 
           <div class="phone-input-row">
             <select
@@ -517,9 +522,9 @@
               id="riderMobile"
               type="tel"
               formControlName="mobile"
-              placeholder="Enter national mobile (max 10 digits)"
+              [placeholder]="mobileMaxLength === 9 ? 'XXXXXXXXX (9 digits)' : 'XXXXXXXXXX (10 digits)'"
               inputmode="numeric"
-              maxlength="10"
+              [attr.maxlength]="mobileMaxLength"
               autocomplete="tel"
               (keydown)="onMobileKeydown($event)"
               (input)="onMobileInput($event)"
@@ -529,17 +534,20 @@
           <small
             class="field-error"
             *ngIf="f['mobile'].touched && f['mobile'].invalid">
-            {{ f['mobile'].getError('countryMobile') || 'Enter a valid national mobile number (max 10 digits).' }}
+            {{ f['mobile'].getError('countryMobile') || 'Enter a valid national mobile number.' }}
           </small>
         </div>
 
         <div class="form-field">
-          <label for="riderEmail">{{ langService.t("Email") }} <span class="required-asterisk">*</span></label>
+          <label for="riderEmail">{{ langService.t("Email") }}<span class="required-asterisk">*</span></label>
 
           <input
             id="riderEmail"
             type="email"
             formControlName="email"
+            maxlength="120"
+            (keydown)="onEmailKeydown($event)"
+            (input)="onEmailInput($event)"
             placeholder="name@example.com"
             autocomplete="email"
             [class.invalid]="f['email'].touched && f['email'].invalid">
@@ -547,12 +555,12 @@
           <small
             class="field-error"
             *ngIf="f['email'].touched && f['email'].invalid">
-            Enter a valid email address.
+            {{ f['email'].getError('strictEmail') || 'Enter a valid email address.' }}
           </small>
         </div>
 
         <div class="form-field">
-          <label for="riderVehicle">{{ langService.t("Vehicle") }} <span class="required-asterisk">*</span></label>
+          <label for="riderVehicle">{{ langService.t("Vehicle") }}<span class="required-asterisk">*</span></label>
 
           <select id="riderVehicle" formControlName="vehicle">
             <option *ngFor="let vehicle of vehicles" [value]="vehicle">
@@ -562,7 +570,7 @@
         </div>
 
         <div class="form-field">
-          <label for="riderVehicleNumber">{{ langService.t("Vehicle Number") }} <span class="required-asterisk">*</span></label>
+          <label for="riderVehicleNumber">{{ langService.t("Vehicle Number") }}<span class="required-asterisk">*</span></label>
 
           <input
             id="riderVehicleNumber"
@@ -588,17 +596,20 @@
         </div>
 
         <div class="form-field">
-          <label for="riderStatus">{{ langService.t("Status") }} <span class="required-asterisk">*</span></label>
+          <label for="riderStatus">{{ langService.t("Status") }}<span class="required-asterisk">*</span></label>
 
           <select id="riderStatus" formControlName="status">
             <option *ngFor="let item of statuses" [value]="item.value">
               {{ langService.t(item.label) }}
             </option>
           </select>
+          <small *ngIf="isEditingBusyRider" style="color: #ea580c; font-weight: 500;">
+            {{ langService.t("Busy riders cannot be deactivated while they have active assigned orders.") }}
+          </small>
         </div>
 
         <div class="form-field">
-          <label for="riderDate">{{ langService.t("Date") }} <span class="required-asterisk">*</span></label>
+          <label for="riderDate">{{ langService.t("Date") }}<span class="required-asterisk">*</span></label>
 
           <input
             id="riderDate"
@@ -889,7 +900,60 @@
         class="btn-primary"
         [disabled]="isSaving"
         (click)="confirmCreateRider()">
-        {{ isSaving ? 'Creating…' : 'Yes' }}
+        {{ isSaving ? 'Creating…' : langService.t('Yes') }}
+      </button>
+    </footer>
+  </section>
+</div>
+
+<!-- Update Rider Confirmation Dialog -->
+<div
+  *ngIf="showUpdateConfirmation"
+  class="drawer-backdrop confirmation-backdrop"
+  (click)="cancelUpdateRider()">
+
+  <section
+    class="rider-drawer delete-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="updateRiderConfirmTitle"
+    (click)="$event.stopPropagation()">
+
+    <header class="modal-header">
+      <div>
+        <h2 id="updateRiderConfirmTitle">{{ langService.t("Confirm Update") }}</h2>
+        <p>{{ langService.t("Please review before saving changes.") }}</p>
+      </div>
+
+      <button
+        type="button"
+        class="modal-close"
+        [disabled]="isSaving"
+        (click)="cancelUpdateRider()"
+        aria-label="Close dialog">
+        ×
+      </button>
+    </header>
+
+    <div class="delete-dialog-content">
+      <p>{{ langService.t("Are you sure you want to update this record?") }}</p>
+    </div>
+
+    <footer class="modal-footer">
+      <button
+        type="button"
+        class="btn-outline"
+        [disabled]="isSaving"
+        (click)="cancelUpdateRider()">
+        {{ langService.t("No") }}
+      </button>
+
+      <button
+        type="button"
+        class="btn-primary"
+        [disabled]="isSaving"
+        (click)="confirmUpdateRider()">
+        {{ isSaving ? 'Updating…' : langService.t('Yes') }}
       </button>
     </footer>
   </section>

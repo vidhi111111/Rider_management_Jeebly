@@ -36,6 +36,8 @@ class ChangePasswordSchema(Schema):
     def validate_new_password(self, value, **kwargs):
         if not value or len(value) < 8:
             raise ValidationError("New password must be at least 8 characters.")
+        if any(ch.isspace() for ch in str(value)):
+            raise ValidationError("Password must not contain spaces.")
         if len(value) > 128:
             raise ValidationError("New password cannot exceed 128 characters.")
 

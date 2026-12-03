@@ -270,7 +270,14 @@ class OrderService:
                 except (TypeError, ValueError):
                     return False, "Invalid rider ID.", None, 400
 
-                rider = self.rider_repo.get_by_id(rider_id)
+                # Row-level lock on rider to prevent race conditions during simultaneous order assignment requests
+                rider = None
+                try:
+                    from ...models import Rider
+                    rider = Rider.query.filter_by(id=rider_id).with_for_update().first()
+                except Exception:
+                    rider = self.rider_repo.get_by_id(rider_id)
+
                 if rider is None:
                     return False, "Rider not found.", None, 404
 
@@ -279,13 +286,11 @@ class OrderService:
                     if rider_status in {"inactive", "absent", "scheduled_break"}:
                         return False, "This rider is inactive and cannot be assigned.", None, 409
 
+                    # ONE RIDER = ONE ACTIVE ORDER AT A TIME (Strict check)
                     availability = str(rider.availability or "").strip().lower()
-                    if availability == "busy":
-                        return False, f"Rider {rider.name} is currently busy with another active order.", None, 409
-
                     existing_order = self.order_repo.find_active_order_for_rider(rider.id, order.id)
-                    if existing_order:
-                        return False, f"Rider {rider.name} already has an active order.", None, 409
+                    if availability == "busy" or existing_order is not None:
+                        return False, "This rider already has an active order assigned and cannot be assigned another order.", None, 409
 
                 order.rider_id = rider.id
                 order.rider = rider

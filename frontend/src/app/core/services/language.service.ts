@@ -81,7 +81,7 @@ export const AUTH_TRANSLATIONS: Translations = {
 
   // Orders Module
   ordersManagement: { en: 'Orders Management', ar: 'إدارة الطلبات' },
-  ordersSubtitle: { en: 'Create, track, and dispatch delivery orders across the fleet', ar: 'إنشاء ومتابعة وتوزيع طلبات التوصيل عبر الأسطول' },
+  ordersSubtitle: { en: 'Create, track, and dispatch delivery orders', ar: 'إنشاء ومتابعة وتوزيع طلبات التوصيل' },
   filterSearchOrders: { en: 'Filter & Search Orders', ar: 'تصفية وبحث الطلبات' },
   filterSearchSubtitle: { en: 'Quickly locate specific orders by customer, status, rider, or date', ar: 'البحث السريع عن الطلبات حسب العميل، الحالة، السائق أو التاريخ' },
   searchQuery: { en: 'Search Query', ar: 'بحث' },
@@ -169,8 +169,8 @@ export const AUTH_TRANSLATIONS: Translations = {
 export const PHRASE_DICTIONARY: Record<string, string> = {
   // Dashboard
   'analytic overview': 'نظرة تحليلية عامة',
-  'real-time delivery performance and fleet operations summary': 'ملخص أداء التوصيل وعمليات الأسطول في الوقت الفعلي',
-  'live fleet': 'الأسطول المباشر',
+  'real-time delivery performance and operations summary': 'ملخص أداء التوصيل والعمليات في الوقت الفعلي',
+  'live status': 'الحالة المباشرة',
   'total orders': 'إجمالي الطلبات',
   'total orders recorded': 'إجمالي الطلبات المسجلة',
   'volume share': 'نسبة الحجم',
@@ -183,10 +183,10 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   'cancelled orders': 'الطلبات الملغاة',
   'cancellation rate': 'نسبة الإلغاء',
   'rider summary': 'ملخص السائقين',
-  'current status of delivery fleet personnel': 'الحالة الحالية لفرق التوصيل بالأسطول',
+  'current status of delivery personnel': 'الحالة الحالية لفرق التوصيل',
   'riders ready for assignment': 'سائقون جاهزون لتعيين الطلبات',
   'busy riders on active orders': 'سائقون مشغولون في توصيل الطلبات',
-  'active fleet members': 'أعضاء الأسطول النشطون',
+  'active riders': 'السائقون النشطون',
   'inactive riders': 'سائقون غير نشطين',
   'on order': 'في مهمة توصيل',
   'riders currently delivering': 'سائقون يقومون بالتوصيل حالياً',
@@ -200,7 +200,7 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   'latest 5 dispatch operations': 'آخر 5 عمليات إرسال وتوصيل',
   'view all': 'عرض الكل',
   'available riders': 'السائقون المتاحون',
-  'fleet ready for dispatch': 'أسطول جاهز للإرسال',
+  'riders ready for dispatch': 'سائقون جاهزون للإرسال',
   'available for dispatch': 'متاح للإرسال',
   'no recent orders found': 'لا توجد طلبات حديثة',
   'no riders currently available': 'لا يوجد سائقون متاحون حالياً',
@@ -218,7 +218,7 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   'order placed': 'تم تقديم الطلب',
   'order registered in jeebly dispatch system.': 'تم تسجيل الطلب في نظام إرسال جيـبلي.',
   'rider assigned': 'تم تعيين السائق',
-  'order assigned to fleet rider for fulfillment.': 'تم إسناد الطلب إلى سائق الأسطول للتنفيذ.',
+  'order assigned to rider for fulfillment.': 'تم إسناد الطلب إلى السائق للتنفيذ.',
   'order picked up': 'تم استلام الطلب',
   'rider picked up package from origin location.': 'استلم السائق الطرد من موقع الانطلاق.',
   'delivered to destination': 'تم التسليم إلى الوجهة',
@@ -244,8 +244,8 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   '10-digit mobile number': 'رقم الهاتف (10 أرقام)',
   'enter customer name': 'أدخل اسم العميل',
   'delivery address': 'عنوان التسليم',
-  'fleet assignment': 'تعيين الأسطول',
-  'assigned fleet rider': 'سائق الأسطول المعين',
+  'rider assignment': 'تعيين السائق',
+  'assigned delivery rider': 'السائق المعين للتوصيل',
   'financial summary': 'الملخص المالي',
   'order value': 'قيمة الطلب',
   'total amount': 'المبلغ الإجمالي',
@@ -385,7 +385,17 @@ export const PHRASE_DICTIONARY: Record<string, string> = {
   'select city': 'اختر المدينة',
   'select state first': 'اختر الولاية أولاً',
   'enter pickup street / building / landmark': 'أدخل شارع الاستلام / المبنى / المعلم',
-  'enter delivery street / building / landmark': 'أدخل شارع التوصيل / المبنى / المعلم'
+  'enter delivery street / building / landmark': 'أدخل شارع التوصيل / المبنى / المعلم',
+  'login successful': 'تم تسجيل الدخول بنجاح',
+  'reset': 'إعادة تعيين',
+  'confirm update': 'تأكيد التحديث',
+  'please review before saving changes.': 'يرجى المراجعة قبل حفظ التغييرات.',
+  'are you sure you want to update this record?': 'هل أنت متأكد من أنك تريد تحديث هذا السجل؟',
+  'no matching order found': 'لم يتم العثور على طلب مطابق',
+  'no matching rider found': 'لم يتم العثور على سائق مطابق',
+  'busy riders cannot be deleted while they have an active assigned order.': 'لا يمكن حذف السائق المشغول أثناء وجود طلب نشط مخصص له.',
+  'busy riders cannot be deactivated while they have active assigned orders.': 'لا يمكن إلغاء تنشيط السائق المشغول أثناء وجود طلبات نشطة مخصصة له.',
+  'this rider already has an active order assigned and cannot be assigned another order.': 'هذا السائق لديه بالفعل طلب نشط مخصص ولا يمكن تخصيص طلب آخر له.'
 };
 
 @Injectable({

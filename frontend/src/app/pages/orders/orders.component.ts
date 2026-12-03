@@ -1,7 +1,7 @@
 
 import { Component, OnInit, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgForm } from '@angular/forms';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs/operators';
 
@@ -14,12 +14,15 @@ import { ToastComponent, ToastType } from '../../shared/toast/toast.component';
 import {
   COUNTRY_OPTIONS,
   CountryOption,
+  getMobileMaxLength,
+  MAX_ORDER_AMOUNT,
   PERSON_NAME_REGEX,
   LETTERS_ONLY_NAME_REGEX,
   sanitizeLettersOnlyInput,
   validateNationalMobile,
   blockNonDigitKeydown,
-  sanitizeDigitsInput
+  sanitizeDigitsInput,
+  scrollToFirstValidationError
 } from '../../core/utils/validation.utils';
 // Trigger fresh TypeScript compilation for location.utils module
 import {
@@ -167,11 +170,21 @@ export class OrdersComponent implements OnInit, OnDestroy {
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   showCreateConfirmation = false;
+  showUpdateConfirmation = false;
   showCancelOrderConfirmation = false;
   pendingCancelOrder: Order | null = null;
   pendingCancelPreviousStatus = '';
   showDeleteConfirmation = false;
   pendingDeleteOrder: Order | null = null;
+  orderFormSubmitted = false;
+
+  get orderMobileMaxLength(): number {
+    return getMobileMaxLength(this.newOrder?.countryCode);
+  }
+
+  get suggestedFilterRiders(): RiderOption[] {
+    return this.allRiders.slice(0, 5);
+  }
 
   orders: Order[] = [];
 
@@ -465,7 +478,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       deliveryState: '',
       deliveryCity: '',
       deliveryPincode: '',
-      amount: 0,
+      amount: '',
       currency: 'AED'
     };
   }
@@ -948,11 +961,24 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.loadOrders();
   }
 
+  // Created From aur Created To dono select hone par hi validate karke API filter chalega
   onDateRangeChange(): void {
-    if (this.createdFrom && this.createdTo && this.createdFrom > this.createdTo) {
+    if (!this.createdFrom && !this.createdTo) {
+      this.dateRangeError = '';
+      this.onFilterChange();
+      return;
+    }
+
+    if (!this.createdFrom || !this.createdTo) {
+      this.dateRangeError = '';
+      return;
+    }
+
+    if (this.createdFrom > this.createdTo) {
       this.dateRangeError = 'Created From date cannot be later than Created To date.';
       return;
     }
+
     this.dateRangeError = '';
     this.onFilterChange();
   }
@@ -1213,6 +1239,9 @@ assignRider(order: Order, riderId: string): void {
     this.clearMessages();
     this.isEditMode = false;
     this.modalOrderId = null;
+    this.orderFormSubmitted = false;
+    this.showCreateConfirmation = false;
+    this.showUpdateConfirmation = false;
     this.newOrder = this.emptyOrder();
     this.pickupStates = getStatesForCountry('India');
     this.pickupCities = [];
@@ -1226,6 +1255,25 @@ assignRider(order: Order, riderId: string): void {
     setTimeout(() => this.initPlacesAutocomplete(), 200);
   }
 
+  // Create Order form ke saare fields ko initial default state me reset karta hai
+  resetCreateOrderForm(orderForm?: NgForm): void {
+    if (this.isSaving) return;
+    this.clearMessages();
+    this.orderFormSubmitted = false;
+    this.newOrder = this.emptyOrder();
+    this.pickupStates = getStatesForCountry('India');
+    this.pickupCities = [];
+    this.pickupPostalTouched = false;
+    this.pickupPostalError = '';
+    this.deliveryStates = getStatesForCountry('India');
+    this.deliveryCities = [];
+    this.deliveryPostalTouched = false;
+    this.deliveryPostalError = '';
+    if (orderForm) {
+      orderForm.resetForm(this.newOrder);
+    }
+  }
+
   openEditOrder(order: Order): void {
     if (this.isTerminalStatus(order.status)) {
       this.errorMessage = 'Delivered or Cancelled orders cannot be edited.';
@@ -1235,6 +1283,9 @@ assignRider(order: Order, riderId: string): void {
     this.clearMessages();
     this.isEditMode = true;
     this.modalOrderId = order.id;
+    this.orderFormSubmitted = false;
+    this.showCreateConfirmation = false;
+    this.showUpdateConfirmation = false;
 
     const storedPickup = this.getStoredAddressMeta(order.id, 'pickup') || parseStructuredAddress(order.pickup);
     const storedDelivery = this.getStoredAddressMeta(order.id, 'delivery') || parseStructuredAddress(order.delivery);
@@ -1252,9 +1303,12 @@ assignRider(order: Order, riderId: string): void {
     this.deliveryStates = getStatesForCountry(storedDelivery.country || 'India');
     this.deliveryCities = storedDelivery.state ? getCitiesForState(storedDelivery.country || 'India', storedDelivery.state) : [];
 
+    const editCc = order.countryCode === '+971' ? '+971' : '+91';
+    const editCurr = order.currency === 'INR' ? 'INR' : 'AED';
+
     this.newOrder = {
       customer: order.customer,
-      countryCode: order.countryCode || '+91',
+      countryCode: editCc,
       mobile: order.mobile,
       item: order.item || this.getStoredOrderItem(order.id) || '',
       pickup: storedPickup.street || order.pickup,
@@ -1267,8 +1321,8 @@ assignRider(order: Order, riderId: string): void {
       deliveryState: storedDelivery.state || '',
       deliveryCity: storedDelivery.city || '',
       deliveryPincode: storedDelivery.pincode || '',
-      amount: order.amount,
-      currency: order.currency || 'AED'
+      amount: order.amount != null && order.amount > 0 ? String(Math.round(Number(order.amount))) : '',
+      currency: editCurr
     };
     this.pickupPostalTouched = false;
     this.pickupPostalError = '';
@@ -1719,27 +1773,75 @@ assignRider(order: Order, riderId: string): void {
     this.executeSaveOrder();
   }
 
-  saveOrder(): void {
+  cancelUpdateOrder(): void {
+    if (this.isSaving) return;
+    this.showUpdateConfirmation = false;
+  }
+
+  confirmUpdateOrder(): void {
+    if (this.isSaving) return;
+    this.showUpdateConfirmation = false;
+    this.executeSaveOrder();
+  }
+
+  get orderMobileError(): string {
+    if (!this.orderFormSubmitted && !this.newOrder.mobile) return '';
+    const check = validateNationalMobile(this.newOrder.countryCode || '+91', this.newOrder.mobile || '');
+    return check.valid ? '' : check.error;
+  }
+
+  get orderAmountError(): string {
+    const raw = String(this.newOrder.amount ?? '').trim();
+    if (!raw) {
+      return this.orderFormSubmitted ? 'Order value / amount is required.' : '';
+    }
+    if (!/^[0-9]+$/.test(raw)) {
+      return 'Order value must contain numeric digits only.';
+    }
+    const amt = Number(raw);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      return 'Order value must be greater than 0.';
+    }
+    if (amt > MAX_ORDER_AMOUNT) {
+      return 'Order amount cannot exceed 99,999,999,999.';
+    }
+    return '';
+  }
+
+  saveOrder(orderForm?: NgForm): void {
     this.clearMessages();
+    this.orderFormSubmitted = true;
+    this.pickupPostalTouched = true;
+    this.deliveryPostalTouched = true;
+
+    if (orderForm?.control) {
+      orderForm.control.markAllAsTouched();
+    }
+
+    const failAndScroll = (msg: string) => {
+      this.errorMessage = msg;
+      this.showNotification('Please correct the highlighted fields.', 'warning', 2500);
+      scrollToFirstValidationError('.form-order-drawer .drawer-body');
+    };
 
     const customerName = this.newOrder.customer.trim();
     if (!customerName) {
-      this.errorMessage = 'Customer name is required.';
+      failAndScroll('Please correct the highlighted fields. Customer name is required.');
       return;
     }
 
     if (customerName.length < 2) {
-      this.errorMessage = 'Customer name must contain at least 2 characters.';
+      failAndScroll('Customer name must contain at least 2 characters.');
       return;
     }
 
     if (customerName.length > 128) {
-      this.errorMessage = 'Customer name cannot exceed 128 characters.';
+      failAndScroll('Customer name cannot exceed 128 characters.');
       return;
     }
 
     if (!LETTERS_ONLY_NAME_REGEX.test(customerName)) {
-      this.errorMessage = 'Customer name can contain only letters and spaces (no numbers or special characters).';
+      failAndScroll('Customer name can contain only letters and spaces (no numbers or special characters).');
       return;
     }
 
@@ -1747,47 +1849,46 @@ assignRider(order: Order, riderId: string): void {
     const mobile = this.newOrder.mobile.trim();
     const mobCheck = validateNationalMobile(countryCode, mobile);
     if (!mobCheck.valid) {
-      this.errorMessage = mobCheck.error;
+      failAndScroll(mobCheck.error);
       return;
     }
 
     const orderItem = (this.newOrder.item || '').trim();
     if (!orderItem) {
-      this.errorMessage = 'Order item is required.';
+      failAndScroll('Please correct the highlighted fields. Order item is required.');
       return;
     }
 
     if (orderItem.length > 256) {
-      this.errorMessage = 'Order item cannot exceed 256 characters.';
+      failAndScroll('Order item cannot exceed 256 characters.');
       return;
     }
 
     const pickupStreet = this.newOrder.pickup.trim();
     if (!pickupStreet) {
-      this.errorMessage = 'Pickup street address is required.';
+      failAndScroll('Please correct the highlighted fields. Pickup street address is required.');
       return;
     }
 
     if (!this.newOrder.pickupCountry || !this.newOrder.pickupCountry.trim()) {
-      this.errorMessage = 'Pickup country is required.';
+      failAndScroll('Pickup country is required.');
       return;
     }
 
     if (!this.newOrder.pickupState || !this.newOrder.pickupState.trim()) {
-      this.errorMessage = 'Pickup state / province is required.';
+      failAndScroll('Pickup state / province is required.');
       return;
     }
 
     if (!this.newOrder.pickupCity || !this.newOrder.pickupCity.trim()) {
-      this.errorMessage = 'Pickup city is required.';
+      failAndScroll('Pickup city is required.');
       return;
     }
 
     const pickupPinCheck = validateCountryPostalCode(this.newOrder.pickupCountry, this.newOrder.pickupPincode);
     if (!pickupPinCheck.valid) {
-      this.pickupPostalTouched = true;
       this.pickupPostalError = pickupPinCheck.error;
-      this.errorMessage = `Pickup: ${pickupPinCheck.error}`;
+      failAndScroll(`Pickup: ${pickupPinCheck.error}`);
       return;
     }
     this.pickupPostalError = '';
@@ -1802,36 +1903,35 @@ assignRider(order: Order, riderId: string): void {
     });
 
     if (fullPickup.length > 256) {
-      this.errorMessage = 'Pickup address cannot exceed 256 characters.';
+      failAndScroll('Pickup address cannot exceed 256 characters.');
       return;
     }
 
     const deliveryStreet = this.newOrder.delivery.trim();
     if (!deliveryStreet) {
-      this.errorMessage = 'Delivery destination address is required.';
+      failAndScroll('Please correct the highlighted fields. Delivery destination address is required.');
       return;
     }
 
     if (!this.newOrder.deliveryCountry || !this.newOrder.deliveryCountry.trim()) {
-      this.errorMessage = 'Delivery country is required.';
+      failAndScroll('Delivery country is required.');
       return;
     }
 
     if (!this.newOrder.deliveryState || !this.newOrder.deliveryState.trim()) {
-      this.errorMessage = 'Delivery state / province is required.';
+      failAndScroll('Delivery state / province is required.');
       return;
     }
 
     if (!this.newOrder.deliveryCity || !this.newOrder.deliveryCity.trim()) {
-      this.errorMessage = 'Delivery city is required.';
+      failAndScroll('Delivery city is required.');
       return;
     }
 
     const deliveryPinCheck = validateCountryPostalCode(this.newOrder.deliveryCountry, this.newOrder.deliveryPincode);
     if (!deliveryPinCheck.valid) {
-      this.deliveryPostalTouched = true;
       this.deliveryPostalError = deliveryPinCheck.error;
-      this.errorMessage = `Delivery: ${deliveryPinCheck.error}`;
+      failAndScroll(`Delivery: ${deliveryPinCheck.error}`);
       return;
     }
     this.deliveryPostalError = '';
@@ -1846,23 +1946,29 @@ assignRider(order: Order, riderId: string): void {
     });
 
     if (fullDelivery.length > 256) {
-      this.errorMessage = 'Delivery destination cannot exceed 256 characters.';
+      failAndScroll('Delivery destination cannot exceed 256 characters.');
       return;
     }
 
-    const amount = Number(this.newOrder.amount);
+    const rawAmt = String(this.newOrder.amount ?? '').trim();
+    if (!rawAmt || !/^[0-9]+$/.test(rawAmt)) {
+      failAndScroll('Order value / amount is required and must contain numeric digits only.');
+      return;
+    }
+
+    const amount = Number(rawAmt);
     if (!Number.isFinite(amount) || amount <= 0) {
-      this.errorMessage = 'Order value / amount is required and must be greater than 0.';
+      failAndScroll('Order value / amount is required and must be greater than 0.');
       return;
     }
 
-    if (amount > 999999999.99) {
-      this.errorMessage = 'Order amount cannot exceed 999,999,999.99.';
+    if (amount > MAX_ORDER_AMOUNT) {
+      failAndScroll('Order amount cannot exceed 99,999,999,999.');
       return;
     }
 
-    if (!this.newOrder.currency || !this.newOrder.currency.trim()) {
-      this.errorMessage = 'Currency is required.';
+    if (!this.newOrder.currency || !['AED', 'INR'].includes(this.newOrder.currency.trim())) {
+      failAndScroll('Please select a valid currency (AED or INR).');
       return;
     }
 
@@ -1875,7 +1981,8 @@ assignRider(order: Order, riderId: string): void {
       return;
     }
 
-    this.executeSaveOrder();
+    // Update record karne se pehle Yes/No confirmation popup dikhate hain
+    this.showUpdateConfirmation = true;
   }
 
   executeSaveOrder(): void {
@@ -2018,11 +2125,25 @@ assignRider(order: Order, riderId: string): void {
     this.newOrder.customer = sanitizeLettersOnlyInput(event, null, 128);
   }
 
+  onOrderCountryCodeChange(code: string): void {
+    this.newOrder.countryCode = code;
+    const maxLen = getMobileMaxLength(code);
+    this.newOrder.mobile = (this.newOrder.mobile || '').replace(/[^0-9]/g, '').slice(0, maxLen);
+  }
+
   onMobileKeydown(event: KeyboardEvent): void {
     blockNonDigitKeydown(event);
   }
 
   onMobileInput(event: Event): void {
-    this.newOrder.mobile = sanitizeDigitsInput(event, null, 10);
+    this.newOrder.mobile = sanitizeDigitsInput(event, null, this.orderMobileMaxLength);
+  }
+
+  onAmountKeydown(event: KeyboardEvent): void {
+    blockNonDigitKeydown(event);
+  }
+
+  onAmountInput(event: Event): void {
+    this.newOrder.amount = sanitizeDigitsInput(event, null, 11);
   }
 }

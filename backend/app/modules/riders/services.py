@@ -148,6 +148,13 @@ class RiderService:
         if rider is None:
             return False, "Rider not found.", None, 404
 
+        # BUSY RIDER PROTECTION: Busy rider ko deactivate ya manually status/availability change nahi kar sakte
+        active_orders = self.rider_repo.count_active_orders_for_rider(rider.id, TERMINAL_STATUSES)
+        is_busy = active_orders > 0 or str(getattr(rider, "availability", "") or "").strip().lower() == "busy"
+        requested_status = str(values.get("status", "active")).strip().lower()
+        if is_busy and requested_status in ("inactive", "absent", "scheduled_break"):
+            return False, "Busy riders cannot be deactivated while they have active assigned orders.", None, 409
+
         if self.rider_repo.find_duplicate_mobile(values["mobile"], rider_id):
             return False, "Mobile number already registered for another rider.", None, 409
 
@@ -169,11 +176,17 @@ class RiderService:
             rider.vehicle_number = values["vehicle_number"]
         elif "vehicle_number" in values and values["vehicle_number"] == "":
             rider.vehicle_number = None
-        rider.status = values["status"]
-        if rider.status == "inactive":
-            rider.availability = "unavailable"
+
+        if is_busy:
+            # Busy rider ka active status aur busy availability preserve rakhte hain
+            rider.status = "active"
+            rider.availability = "busy"
         else:
-            rider.availability = values["availability"]
+            rider.status = values["status"]
+            if rider.status == "inactive":
+                rider.availability = "unavailable"
+            else:
+                rider.availability = values["availability"]
         rider.date = values["date"]
 
         if new_image:
@@ -202,6 +215,11 @@ class RiderService:
         rider = self.rider_repo.get_by_id(rider_id)
         if rider is None:
             return False, "Rider not found.", None, 404
+
+        # BUSY RIDER PROTECTION: Busy rider kabhi delete nahi ho sakta jab tak active order assigned ho
+        active_orders = self.rider_repo.count_active_orders_for_rider(rider.id, TERMINAL_STATUSES)
+        if active_orders > 0 or str(getattr(rider, "availability", "") or "").strip().lower() == "busy":
+            return False, "Busy riders cannot be deleted while they have an active assigned order.", None, 409
 
         try:
             self.rider_repo.unlink_orders(rider.id)

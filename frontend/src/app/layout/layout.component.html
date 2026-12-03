@@ -16,20 +16,13 @@
         </svg>
       </button>
 
-      <!-- Brand Logo - switches to compact logo when collapsed -->
+      <!-- Brand Logo - fixed consistent dimensions in both expanded and collapsed sidebar states -->
       <div class="brand">
         <a routerLink="/dashboard" class="brand-link" title="Jeebly ORMS Dashboard">
           <img
-            *ngIf="!isSidebarCollapsed"
             src="assets/images/jeebly-logo.png"
             alt="Jeebly ORMS"
-            class="brand-logo full-logo"
-            loading="eager" />
-          <img
-            *ngIf="isSidebarCollapsed"
-            src="assets/images/favicon.png"
-            alt="Jeebly ORMS"
-            class="brand-logo compact-logo"
+            class="brand-logo"
             loading="eager" />
         </a>
       </div>

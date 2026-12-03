@@ -9,6 +9,14 @@ import {
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
+import {
+  strictEmailValidator,
+  blockInvalidEmailKeydown,
+  sanitizeEmailInput,
+  blockSpaceKeydown,
+  sanitizeNoSpaceInput,
+  noSpacesValidator
+} from '../../core/utils/validation.utils';
 
 @Component({
   selector: 'app-login',
@@ -24,8 +32,8 @@ export class LoginComponent {
   showPassword = false;
 
   loginForm: FormGroup = this.fb.group({
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required]]
+    email: ['', [Validators.required, strictEmailValidator()]],
+    password: ['', [Validators.required, noSpacesValidator()]]
   });
 
   constructor(
@@ -53,6 +61,24 @@ export class LoginComponent {
     this.loginSuccess = `${provider} sign-in integration will be enabled soon.`;
   }
 
+  onEmailKeydown(event: KeyboardEvent): void {
+    blockInvalidEmailKeydown(event);
+  }
+
+  onEmailInput(event: Event): void {
+    this.loginError = '';
+    sanitizeEmailInput(event, this.email, 120);
+  }
+
+  onPasswordKeydown(event: KeyboardEvent): void {
+    blockSpaceKeydown(event);
+  }
+
+  onPasswordInput(event: Event): void {
+    this.loginError = '';
+    sanitizeNoSpaceInput(event, this.password, 128);
+  }
+
   submit(): void {
     this.loginError = '';
     this.loginSuccess = '';
@@ -71,12 +97,18 @@ export class LoginComponent {
     this.isLoading = true;
 
     this.authService.login({
-      email,
+      email: String(email || '').trim(),
       password
     }).subscribe({
       next: (response) => {
         localStorage.setItem('access_token', response.token);
         localStorage.setItem('current_user', JSON.stringify(response.user));
+        // Dashboard par enter hote hi "Login Successful" toast dikhane ke liye flag set kar rahe hain
+        try {
+          sessionStorage.setItem('jeebly_login_success', '1');
+        } catch {
+          // ignore storage errors
+        }
         this.isLoading = false;
         this.router.navigate(['/dashboard']);
       },

@@ -15,6 +15,7 @@ import {
   AvailableRider
 } from '../../core/services/dashboard.service';
 import { LanguageService } from '../../core/services/language.service';
+import { ToastComponent, ToastType } from '../../shared/toast/toast.component';
 
 export {
   DashboardSummary,
@@ -27,12 +28,17 @@ export {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, ToastComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css']
 })
 export class DashboardComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
+
+  toastMessage = '';
+  toastType: ToastType = 'success';
+  showToast = false;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   isLoading = false;
   errorMessage = '';
@@ -62,7 +68,37 @@ export class DashboardComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    try {
+      if (sessionStorage.getItem('jeebly_login_success') === '1') {
+        sessionStorage.removeItem('jeebly_login_success');
+        this.showNotification('Login Successful', 'success', 3000);
+      }
+    } catch {
+      // ignore storage errors
+    }
     this.loadDashboard();
+  }
+
+  showNotification(message: string, type: ToastType = 'success', durationMs = 3000): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.toastMessage = this.langService.t(message);
+    this.toastType = type;
+    this.showToast = true;
+    this.toastTimer = setTimeout(() => {
+      this.dismissToast();
+    }, durationMs);
+  }
+
+  dismissToast(): void {
+    this.showToast = false;
+    this.toastMessage = '';
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
   }
 
   loadDashboard(): void {
@@ -137,6 +173,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
     this.destroy$.next();
     this.destroy$.complete();
   }

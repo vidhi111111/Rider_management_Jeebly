@@ -14,10 +14,18 @@ import { LanguageService } from '../../core/services/language.service';
 import {
   COUNTRY_OPTIONS,
   CountryOption,
+  getMobileMaxLength,
   personNameValidator,
+  sanitizeLettersOnlyInput,
+  strictEmailValidator,
+  blockInvalidEmailKeydown,
+  sanitizeEmailInput,
+  blockSpaceKeydown,
+  sanitizeNoSpaceInput,
   countryMobileGroupValidator,
   blockNonDigitKeydown,
-  sanitizeDigitsInput
+  sanitizeDigitsInput,
+  scrollToFirstValidationError
 } from '../../core/utils/validation.utils';
 
 function passwordValidator(control: AbstractControl): ValidationErrors | null {
@@ -78,9 +86,9 @@ export class RegisterComponent {
 
   registerForm: FormGroup = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(128), personNameValidator()]],
-    email: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
+    email: ['', [Validators.required, strictEmailValidator()]],
     country_code: ['+91', [Validators.required]],
-    mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{1,10}$/)]],
+    mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{9,10}$/)]],
     password: ['', [
       Validators.required,
       Validators.minLength(8),
@@ -95,7 +103,20 @@ export class RegisterComponent {
     private readonly authService: AuthService,
     private readonly router: Router,
     public readonly langService: LanguageService
-  ) {}
+  ) {
+    this.registerForm.get('country_code')?.valueChanges.subscribe(cc => {
+      const maxLen = getMobileMaxLength(cc);
+      const currentMob = String(this.mobile?.value || '').replace(/[^0-9]/g, '').slice(0, maxLen);
+      if (this.mobile && this.mobile.value !== currentMob) {
+        this.mobile.setValue(currentMob);
+      }
+      this.registerForm.updateValueAndValidity();
+    });
+  }
+
+  get mobileMaxLength(): number {
+    return getMobileMaxLength(this.registerForm.get('country_code')?.value);
+  }
 
   get name() {
     return this.registerForm.get('name');
@@ -172,12 +193,32 @@ export class RegisterComponent {
     return !!control && control.invalid && (control.dirty || control.touched);
   }
 
+  onNameInput(event: Event): void {
+    sanitizeLettersOnlyInput(event, this.name, 128);
+  }
+
+  onEmailKeydown(event: KeyboardEvent): void {
+    blockInvalidEmailKeydown(event);
+  }
+
+  onEmailInput(event: Event): void {
+    sanitizeEmailInput(event, this.email, 120);
+  }
+
+  onPasswordKeydown(event: KeyboardEvent): void {
+    blockSpaceKeydown(event);
+  }
+
+  onPasswordInput(event: Event, controlName: 'password' | 'confirmPassword'): void {
+    sanitizeNoSpaceInput(event, this.registerForm.get(controlName), 128);
+  }
+
   onMobileKeydown(event: KeyboardEvent): void {
     blockNonDigitKeydown(event);
   }
 
   onMobileInput(event: Event): void {
-    sanitizeDigitsInput(event, this.mobile, 10);
+    sanitizeDigitsInput(event, this.mobile, this.mobileMaxLength);
   }
 
   socialLogin(provider: string): void {
@@ -191,6 +232,7 @@ export class RegisterComponent {
 
     if (this.registerForm.invalid) {
       this.registerForm.markAllAsTouched();
+      scrollToFirstValidationError('.registration-form');
       return;
     }
 

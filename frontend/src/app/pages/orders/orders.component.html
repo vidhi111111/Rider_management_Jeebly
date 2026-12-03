@@ -10,7 +10,7 @@
   <div class="page-heading">
     <div class="heading-text">
       <h1>{{ langService.t("Orders Management") }}</h1>
-      <p>{{ langService.t("Create, track, and dispatch delivery orders across the fleet") }}</p>
+      <p>{{ langService.t("Create, track, and dispatch delivery orders") }}</p>
     </div>
 
     <div class="heading-actions d-flex align-items-center gap-3">
@@ -210,10 +210,23 @@
               <span>{{ langService.t("All Riders") }}</span>
             </button>
 
-            <!-- Prompt before user starts typing -->
-            <div class="rider-search-state" *ngIf="!filterRiderSearchTerm.trim() && !isSearchingFilterRiders">
-              {{ langService.t("Type rider name or mobile number to search") }}
-            </div>
+            <!-- Prompt before user starts typing + actual existing riders from database -->
+            <ng-container *ngIf="!filterRiderSearchTerm.trim() && !isSearchingFilterRiders">
+              <div class="rider-search-state" style="padding-bottom: 6px;">
+                {{ langService.t("Type rider name or mobile number to search") }}
+              </div>
+              <div class="rider-search-results" *ngIf="suggestedFilterRiders.length > 0">
+                <button
+                  type="button"
+                  class="rider-search-option"
+                  *ngFor="let rider of suggestedFilterRiders; trackBy: trackByRiderId"
+                  (click)="selectFilterRider(rider.id)"
+                >
+                  <span class="rider-opt-name">{{ rider.name }}</span>
+                  <span class="rider-opt-mobile">{{ (rider.countryCode || '+91') + ' ' + (rider.mobile || '') }}</span>
+                </button>
+              </div>
+            </ng-container>
 
             <!-- Loading State -->
             <div class="rider-search-state" *ngIf="isSearchingFilterRiders">
@@ -307,34 +320,11 @@
       <span>{{ langService.t("Loading orders list...") }}</span>
     </div>
 
-    <!-- List Header with Compact Page-Size Selector -->
+    <!-- List Header -->
     <div class="list-heading">
       <div class="list-title-wrap">
         <h2>{{ langService.t("Order Records") }}</h2>
         <span class="records-pill">{{ totalRecords }} total orders</span>
-      </div>
-
-      <!-- Compact Page-Size Selector (Reduced from oversized dropdown) -->
-      <div class="page-size-control">
-        <label for="pageSizeSelect" class="page-size-label">{{ langService.t("Rows per page:") }}</label>
-        <div class="compact-select-wrap">
-          <select
-            id="pageSizeSelect"
-            class="compact-select"
-            name="pageSize"
-            [ngModel]="pageSize"
-            (ngModelChange)="changePageSize($event)"
-            aria-label="Rows per page"
-          >
-            <option [ngValue]="5">5</option>
-            <option [ngValue]="10">10</option>
-            <option [ngValue]="25">25</option>
-            <option [ngValue]="50">50</option>
-          </select>
-          <svg class="compact-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </div>
       </div>
     </div>
 
@@ -530,38 +520,49 @@
             </td>
           </tr>
 
-          <!-- Empty State -->
+          <!-- Empty State (Simplified as requested) -->
           <tr *ngIf="!isLoading && totalRecords === 0">
             <td colspan="11" class="empty-table-state">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="empty-table-icon">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-              <h5>No matching orders found</h5>
-              <p>Try adjusting your search criteria or clear active filters</p>
-              <button
-                type="button"
-                class="btn-clear-empty"
-                (click)="clearFilters()"
-              >
-                Reset All Filters
-              </button>
+              <h5>{{ langService.t("No matching order found") }}</h5>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- Pagination Footer -->
+    <!-- Pagination Footer (Rows per page before Showing summary) -->
     <div class="pagination-footer">
-      <p class="pagination-summary">
-        Showing <strong>{{ startRecord }}</strong>–<strong>{{ endRecord }}</strong> of
-        <strong>{{ totalRecords }}</strong> orders
-        <span class="page-indicator-text">
-          ({{ langService.t("Page") }} <strong>{{ currentPage }}</strong> {{ langService.t("of") }} <strong>{{ totalPages || 1 }}</strong>)
-        </span>
-      </p>
+      <div class="pagination-left-meta" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+        <div class="page-size-control">
+          <label for="pageSizeSelect" class="page-size-label">{{ langService.t("Rows per page:") }}</label>
+          <div class="compact-select-wrap">
+            <select
+              id="pageSizeSelect"
+              class="compact-select"
+              name="pageSize"
+              [ngModel]="pageSize"
+              (ngModelChange)="changePageSize($event)"
+              aria-label="Rows per page"
+            >
+              <option [ngValue]="5">5</option>
+              <option [ngValue]="10">10</option>
+              <option [ngValue]="25">25</option>
+              <option [ngValue]="50">50</option>
+            </select>
+            <svg class="compact-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </div>
+        </div>
+
+        <p class="pagination-summary">
+          Showing <strong>{{ startRecord }}</strong>–<strong>{{ endRecord }}</strong> of
+          <strong>{{ totalRecords }}</strong> orders
+          <span class="page-indicator-text">
+            ({{ langService.t("Page") }} <strong>{{ currentPage }}</strong> {{ langService.t("of") }} <strong>{{ totalPages || 1 }}</strong>)
+          </span>
+        </p>
+      </div>
 
       <div class="pagination-controls">
         <button
@@ -866,7 +867,7 @@
       </button>
     </header>
 
-    <form #orderForm="ngForm" (ngSubmit)="saveOrder()" novalidate class="drawer-form-wrap">
+    <form #orderForm="ngForm" (ngSubmit)="saveOrder(orderForm)" novalidate class="drawer-form-wrap">
       <div class="drawer-body">
         <div *ngIf="errorMessage" class="alert alert-danger" role="alert">
           {{ errorMessage }}
@@ -875,7 +876,7 @@
         <!-- Customer Name -->
         <div class="drawer-field-group mb-3">
           <label for="customerName" class="drawer-label">
-            {{ langService.t("Customer Name") }} <span class="required-asterisk">*</span>
+            {{ langService.t("Customer Name") }}<span class="required-asterisk">*</span>
           </label>
           <input
             id="customerName"
@@ -888,27 +889,29 @@
             minlength="2"
             maxlength="128"
             (input)="onCustomerNameInput($event)"
+            [class.invalid]="customerName.invalid && (customerName.dirty || customerName.touched || orderFormSubmitted)"
             placeholder="Enter full customer name"
           />
           <small
             class="text-danger mt-1 d-block"
-            *ngIf="customerName.invalid && (customerName.dirty || customerName.touched)"
+            *ngIf="customerName.invalid && (customerName.dirty || customerName.touched || orderFormSubmitted)"
           >
-            Customer name is required (2 to 128 characters).
+            Customer name is required (2 to 128 characters, alphabets only).
           </small>
         </div>
 
-        <!-- Mobile Number with Country Selector -->
+        <!-- Mobile Number with Country Selector (India & UAE Only) -->
         <div class="drawer-field-group mb-3">
           <label for="customerMobile" class="drawer-label">
-            {{ langService.t("Mobile Number") }} <span class="required-asterisk">*</span>
+            {{ langService.t("Mobile Number") }}<span class="required-asterisk">*</span>
           </label>
           <div class="phone-input-row">
             <select
               id="orderCountryCode"
               name="countryCode"
               class="country-code-select"
-              [(ngModel)]="newOrder.countryCode"
+              [ngModel]="newOrder.countryCode"
+              (ngModelChange)="onOrderCountryCodeChange($event)"
               aria-label="Country calling code"
             >
               <option *ngFor="let c of countries" [value]="c.code">
@@ -923,26 +926,26 @@
               [(ngModel)]="newOrder.mobile"
               #customerMobile="ngModel"
               required
-              maxlength="10"
+              [attr.maxlength]="orderMobileMaxLength"
               inputmode="numeric"
-              pattern="^[0-9]{1,10}$"
               (keydown)="onMobileKeydown($event)"
               (input)="onMobileInput($event)"
-              placeholder="Enter national mobile number (max 10 digits)"
+              [class.invalid]="(customerMobile.invalid || !!orderMobileError) && (customerMobile.dirty || customerMobile.touched || orderFormSubmitted)"
+              [placeholder]="orderMobileMaxLength === 9 ? 'XXXXXXXXX (9 digits)' : 'XXXXXXXXXX (10 digits)'"
             />
           </div>
           <small
             class="text-danger mt-1 d-block"
-            *ngIf="customerMobile.invalid && (customerMobile.dirty || customerMobile.touched)"
+            *ngIf="(customerMobile.invalid || !!orderMobileError) && (customerMobile.dirty || customerMobile.touched || orderFormSubmitted)"
           >
-            Valid customer mobile number is required (digits only, max 10 national digits).
+            {{ orderMobileError || 'Valid customer mobile number is required.' }}
           </small>
         </div>
 
         <!-- Order Item -->
         <div class="drawer-field-group mb-3">
           <label for="orderItem" class="drawer-label">
-            {{ langService.t("Order Item") }} <span class="required-asterisk">*</span>
+            {{ langService.t("Order Item") }}<span class="required-asterisk">*</span>
           </label>
           <input
             id="orderItem"
@@ -953,11 +956,12 @@
             #orderItem="ngModel"
             required
             maxlength="256"
+            [class.invalid]="orderItem.invalid && (orderItem.dirty || orderItem.touched || orderFormSubmitted)"
             [placeholder]="langService.t('Enter item name')"
           />
           <small
             class="text-danger mt-1 d-block"
-            *ngIf="orderItem.invalid && (orderItem.dirty || orderItem.touched)"
+            *ngIf="orderItem.invalid && (orderItem.dirty || orderItem.touched || orderFormSubmitted)"
           >
             Order item is required (maximum 256 characters).
           </small>
@@ -967,7 +971,7 @@
         <div class="address-section-card mb-3">
           <div class="drawer-field-group mb-2">
             <label for="pickupAddress" class="drawer-label">
-              {{ langService.t("Pickup Address") }} <span class="required-asterisk">*</span>
+              {{ langService.t("Pickup Address") }}<span class="required-asterisk">*</span>
             </label>
             <div class="input-icon-wrap">
               <svg class="input-icon text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1119,7 +1123,7 @@
         <div class="address-section-card mb-3">
           <div class="drawer-field-group mb-2">
             <label for="deliveryAddress" class="drawer-label">
-              {{ langService.t("Delivery Destination") }} <span class="required-asterisk">*</span>
+              {{ langService.t("Delivery Destination") }}<span class="required-asterisk">*</span>
             </label>
             <div class="input-icon-wrap">
               <svg class="input-icon text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1267,35 +1271,38 @@
           </div>
         </div>
 
-        <!-- Amount and Currency -->
+        <!-- Amount and Currency (Strict numeric digits only, max 99,999,999,999, AED & INR only) -->
         <div class="row g-3">
           <div class="col-12 col-sm-6">
             <label for="orderAmount" class="drawer-label">
-              {{ langService.t("Order Value / Amount") }} <span class="required-asterisk">*</span>
+              {{ langService.t("Order Value / Amount") }}<span class="required-asterisk">*</span>
             </label>
             <input
               id="orderAmount"
               name="amount"
-              type="number"
+              type="text"
+              inputmode="numeric"
+              maxlength="11"
               class="custom-input"
               [(ngModel)]="newOrder.amount"
               #orderAmount="ngModel"
               required
-              min="0.01"
-              step="0.01"
-              placeholder="0.00"
+              (keydown)="onAmountKeydown($event)"
+              (input)="onAmountInput($event)"
+              [class.invalid]="(orderAmount.invalid || !!orderAmountError) && (orderAmount.dirty || orderAmount.touched || orderFormSubmitted)"
+              placeholder="Enter numeric amount"
             />
             <small
               class="text-danger mt-1 d-block"
-              *ngIf="orderAmount.invalid && (orderAmount.dirty || orderAmount.touched)"
+              *ngIf="(orderAmount.invalid || !!orderAmountError) && (orderAmount.dirty || orderAmount.touched || orderFormSubmitted)"
             >
-              Order amount is required and must be greater than 0.
+              {{ orderAmountError || 'Order amount is required and must be a positive number (max 99,999,999,999).' }}
             </small>
           </div>
 
           <div class="col-12 col-sm-6">
             <label for="orderCurrency" class="drawer-label">
-              {{ langService.t("Currency") }} <span class="required-asterisk">*</span>
+              {{ langService.t("Currency") }}<span class="required-asterisk">*</span>
             </label>
             <div class="custom-select-wrap">
               <select
@@ -1307,7 +1314,6 @@
               >
                 <option value="AED">AED (UAE Dirham)</option>
                 <option value="INR">INR (Indian Rupee)</option>
-                <option value="USD">USD (US Dollar)</option>
               </select>
               <svg class="select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <polyline points="6 9 12 15 18 9"></polyline>
@@ -1317,9 +1323,20 @@
         </div>
       </div>
 
-      <!-- Drawer Footer -->
+      <!-- Drawer Footer (Reset in Create Order, Cancel in Edit Order; Submit button always clickable like Create Rider) -->
       <footer class="drawer-footer">
         <button
+          *ngIf="!isEditMode"
+          type="button"
+          class="btn-drawer-secondary"
+          [disabled]="isSaving"
+          (click)="resetCreateOrderForm(orderForm)"
+        >
+          {{ langService.t("Reset") }}
+        </button>
+
+        <button
+          *ngIf="isEditMode"
           type="button"
           class="btn-drawer-secondary"
           [disabled]="isSaving"
@@ -1331,7 +1348,7 @@
         <button
           type="submit"
           class="btn-drawer-primary"
-          [disabled]="isSaving || orderForm.invalid || !!pickupPostalError || !!deliveryPostalError"
+          [disabled]="isSaving"
         >
           <span *ngIf="isSaving" class="spinner-border spinner-border-sm me-2"></span>
           {{ isSaving ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? langService.t('Update') : langService.t('Create')) }}
@@ -1391,6 +1408,61 @@
         (click)="confirmCreateOrder()"
       >
         {{ isSaving ? 'Creating...' : langService.t('Yes') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 3B: Update Order Confirmation Modal -->
+<div
+  *ngIf="showUpdateConfirmation"
+  class="modal-backdrop-custom confirmation-backdrop"
+  (click)="cancelUpdateOrder()"
+>
+  <div
+    class="order-modal confirm-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirmUpdateOrderTitle"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-heading">
+      <div>
+        <h2 id="confirmUpdateOrderTitle">{{ langService.t("Confirm Update") }}</h2>
+        <p>{{ langService.t("Please review before saving changes.") }}</p>
+      </div>
+      <button
+        type="button"
+        class="modal-close"
+        [disabled]="isSaving"
+        (click)="cancelUpdateOrder()"
+        aria-label="Close"
+      >
+        &times;
+      </button>
+    </div>
+
+    <div class="modal-body-custom">
+      <p class="mb-0">{{ langService.t("Are you sure you want to update this record?") }}</p>
+    </div>
+
+    <div class="modal-footer-custom">
+      <button
+        type="button"
+        class="btn-modal-secondary"
+        [disabled]="isSaving"
+        (click)="cancelUpdateOrder()"
+      >
+        {{ langService.t("No") }}
+      </button>
+
+      <button
+        type="button"
+        class="btn-modal-primary"
+        [disabled]="isSaving"
+        (click)="confirmUpdateOrder()"
+      >
+        {{ isSaving ? 'Updating...' : langService.t('Yes') }}
       </button>
     </div>
   </div>

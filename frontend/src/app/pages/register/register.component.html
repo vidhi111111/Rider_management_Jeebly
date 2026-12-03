@@ -283,7 +283,7 @@
         <!-- 1. Full Name Field -->
         <div class="custom-field-group">
           <label for="name" class="custom-field-label">
-            {{ langService.t('Full Name') }} <span class="required-asterisk">*</span>
+            {{ langService.t('Full Name') }}<span class="required-asterisk">*</span>
           </label>
           <div class="custom-input-box" [class.has-error]="isInvalid('name')">
             <span class="field-leading-icon">
@@ -298,6 +298,7 @@
               class="custom-text-input"
               formControlName="name"
               maxlength="128"
+              (input)="onNameInput($event)"
               [placeholder]="langService.t('fullNamePlaceholder')"
               autocomplete="name"
             />
@@ -319,7 +320,7 @@
         <!-- 2. Email Address Field -->
         <div class="custom-field-group">
           <label for="email" class="custom-field-label">
-            {{ langService.t('Email Address') }} <span class="required-asterisk">*</span>
+            {{ langService.t('Email Address') }}<span class="required-asterisk">*</span>
           </label>
           <div class="custom-input-box" [class.has-error]="isInvalid('email')">
             <span class="field-leading-icon">
@@ -333,6 +334,9 @@
               type="email"
               class="custom-text-input"
               formControlName="email"
+              maxlength="120"
+              (keydown)="onEmailKeydown($event)"
+              (input)="onEmailInput($event)"
               [placeholder]="langService.t('emailPlaceholder')"
               autocomplete="email"
             />
@@ -340,15 +344,15 @@
           <div class="input-error-msg" *ngIf="email?.hasError('required') && (email?.touched || email?.dirty)">
             {{ langService.t('emailRequired') }}
           </div>
-          <div class="input-error-msg" *ngIf="email?.hasError('email') && (email?.touched || email?.dirty)">
-            {{ langService.t('emailInvalid') }}
+          <div class="input-error-msg" *ngIf="!email?.hasError('required') && email?.hasError('email') && (email?.touched || email?.dirty)">
+            {{ email?.getError('strictEmail') || langService.t('emailInvalid') }}
           </div>
         </div>
 
         <!-- 3. Phone Number Field with Country Selector -->
         <div class="custom-field-group">
           <label for="mobile" class="custom-field-label">
-            {{ langService.t('Phone Number') }} <span class="required-asterisk">*</span>
+            {{ langService.t('Phone Number') }}<span class="required-asterisk">*</span>
           </label>
           <div class="phone-input-row">
             <select
@@ -372,11 +376,11 @@
                 type="tel"
                 class="custom-text-input"
                 formControlName="mobile"
-                maxlength="10"
+                [attr.maxlength]="mobileMaxLength"
                 inputmode="numeric"
                 (keydown)="onMobileKeydown($event)"
                 (input)="onMobileInput($event)"
-                [placeholder]="langService.t('phonePlaceholder')"
+                [placeholder]="mobileMaxLength === 9 ? 'XXXXXXXXX (9 digits)' : 'XXXXXXXXXX (10 digits)'"
                 autocomplete="tel"
               />
             </div>
@@ -385,14 +389,14 @@
             Phone number is required.
           </div>
           <div class="input-error-msg" *ngIf="!mobile?.hasError('required') && (mobile?.hasError('countryMobile') || mobile?.hasError('pattern')) && (mobile?.touched || mobile?.dirty)">
-            {{ mobile?.getError('countryMobile') || 'Enter a valid national mobile number (max 10 digits).' }}
+            {{ mobile?.getError('countryMobile') || 'Enter a valid national mobile number.' }}
           </div>
         </div>
 
         <!-- 4. Password Field (Placed below Phone Number as requested) -->
         <div class="custom-field-group">
           <label for="password" class="custom-field-label">
-            {{ langService.t('Password') }} <span class="required-asterisk">*</span>
+            {{ langService.t('Password') }}<span class="required-asterisk">*</span>
           </label>
           <div class="custom-input-box" [class.has-error]="isInvalid('password')">
             <span class="field-leading-icon">
@@ -406,6 +410,9 @@
               [type]="showPassword ? 'text' : 'password'"
               class="custom-text-input"
               formControlName="password"
+              maxlength="128"
+              (keydown)="onPasswordKeydown($event)"
+              (input)="onPasswordInput($event, 'password')"
               [placeholder]="langService.t('passwordPlaceholder')"
               autocomplete="new-password"
             />
@@ -434,7 +441,7 @@
         <!-- 5. Confirm Password Field (Placed after Password as requested) -->
         <div class="custom-field-group">
           <label for="confirmPassword" class="custom-field-label">
-            {{ langService.t('Confirm Password') }} <span class="required-asterisk">*</span>
+            {{ langService.t('Confirm Password') }}<span class="required-asterisk">*</span>
           </label>
           <div class="custom-input-box" [class.has-error]="isInvalid('confirmPassword') || (registerForm.hasError('passwordMismatch') && (confirmPassword?.dirty || confirmPassword?.touched))">
             <span class="field-leading-icon">
@@ -448,6 +455,9 @@
               [type]="showConfirmPassword ? 'text' : 'password'"
               class="custom-text-input"
               formControlName="confirmPassword"
+              maxlength="128"
+              (keydown)="onPasswordKeydown($event)"
+              (input)="onPasswordInput($event, 'confirmPassword')"
               [placeholder]="langService.t('reenterPasswordPlaceholder')"
               autocomplete="new-password"
             />

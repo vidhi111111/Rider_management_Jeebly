@@ -1,3 +1,10 @@
+<app-toast
+  [message]="toastMessage"
+  [type]="toastType"
+  [visible]="showToast"
+  (dismissed)="dismissToast()"
+></app-toast>
+
 <div class="dashboard-page">
   <div *ngIf="errorMessage" class="dashboard-error" role="alert">
     <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -12,11 +19,11 @@
   <div class="dashboard-header">
     <div class="header-titles">
       <h1>{{ langService.t('Analytic Overview') }}</h1>
-      <p>{{ langService.t('Real-time delivery performance and fleet operations summary') }}</p>
+      <p>{{ langService.t('Real-time delivery performance and operations summary') }}</p>
     </div>
     <div class="header-badge">
       <span class="live-dot"></span>
-      <span>{{ langService.t('Live Fleet') }}</span>
+      <span>{{ langService.t('Live Status') }}</span>
     </div>
   </div>
 
@@ -118,7 +125,7 @@
           </div>
           <div>
             <h2>{{ langService.t('Rider Summary') }}</h2>
-            <p class="panel-subtitle">{{ langService.t('Current status of delivery fleet personnel') }}</p>
+            <p class="panel-subtitle">{{ langService.t('Current status of delivery personnel') }}</p>
           </div>
         </div>
         <div class="total-riders-badge" [attr.data-tooltip]="totalRiders + ' ' + langService.t('Total Riders')">
@@ -157,7 +164,7 @@
         </div>
 
         <!-- Active -->
-        <div class="rider-stat active-stat" [attr.data-tooltip]="activeRiders + ' ' + langService.t('active fleet members')">
+        <div class="rider-stat active-stat" [attr.data-tooltip]="activeRiders + ' ' + langService.t('active riders')">
           <div class="stat-icon active-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>

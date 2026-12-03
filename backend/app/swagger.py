@@ -28,7 +28,7 @@ SWAGGER_TEMPLATE = {
         "description": (
             "API documentation for Jeebly ORMS (Order & Rider Management System),"
             " featuring authentication, dashboard metrics, rider "
-            "fleet management, order dispatch, and user profile management."
+            "management, order dispatch, and user profile management."
         ),
         "version": "1.0.0",
         "contact": {
