@@ -211,9 +211,9 @@
               <th>{{ langService.t("Email") }}</th>
               <th>{{ langService.t("Vehicle") }}</th>
               <th>{{ langService.t("Vehicle Number") }}</th>
-              <th>{{ langService.t("Status") }}</th>
               <th>{{ langService.t("Availability") }}</th>
               <th>{{ langService.t("Date") }}</th>
+              <th>{{ langService.t("Status") }}</th>
               <th class="actions-header">{{ langService.t("Actions") }}</th>
             </tr>
           </thead>
@@ -249,27 +249,6 @@
               <td>{{ rider.vehicle_number || '—' }}</td>
 
               <td>
-                <div class="status-toggle-cell">
-                  <button
-                    type="button"
-                    class="status-toggle-switch"
-                    [class.is-active]="normalizeStatus(rider.status) === 'active'"
-                    [disabled]="togglingRiderIds.has(rider.id)"
-                    (click)="toggleRiderStatus(rider)"
-                    [attr.aria-label]="'Toggle status for ' + rider.name"
-                    [attr.title]="normalizeStatus(rider.status) === 'active' ? 'Click to set Inactive' : 'Click to set Active'"
-                  >
-                    <span class="toggle-thumb"></span>
-                  </button>
-                  <span
-                    class="status-badge"
-                    [ngClass]="statusClass(rider.status)">
-                    {{ langService.t(statusLabel(rider.status)) }}
-                  </span>
-                </div>
-              </td>
-
-              <td>
                 <span
                   class="status-badge"
                   [ngClass]="availabilityClass(rider.availability, rider.status)">
@@ -278,6 +257,22 @@
               </td>
 
               <td>{{ rider.date }}</td>
+
+              <td>
+                <div class="status-toggle-cell">
+                  <button
+                    type="button"
+                    class="status-toggle-switch"
+                    [class.is-active]="normalizeStatus(rider.status) === 'active'"
+                    [disabled]="togglingRiderIds.has(rider.id)"
+                    (click)="toggleRiderStatus(rider)"
+                    [attr.aria-label]="'Toggle status for ' + rider.name"
+                    [attr.title]="normalizeStatus(rider.status) === 'active' ? 'Active (Click to set Inactive)' : 'Inactive (Click to set Active)'"
+                  >
+                    <span class="toggle-thumb"></span>
+                  </button>
+                </div>
+              </td>
 
               <td class="actions-cell">
                 <div class="action-btn-group">
